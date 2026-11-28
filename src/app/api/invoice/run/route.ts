@@ -1,7 +1,7 @@
 import { invoiceRow, reconcileRow } from "@/lib/invoice";
 import { rejectUnlessScheduler } from "@/lib/schedulerKey";
 import { sendProblemAlert } from "@/lib/push";
-import { FIRST_ROW, cell, readRow } from "@/lib/sheet";
+import { FIRST_ROW, NoSuchRow, cell, readRow, rowForMake } from "@/lib/sheet";
 
 export const runtime = "nodejs";
 // Vercel ends the request at this point instead of letting it hang (Make waits 120s).
@@ -10,6 +10,8 @@ export const maxDuration = 60;
 // Called by the Make "daily lifecycle" scenario, once per elevator row:
 //   /api/invoice/run?row=N          → bill row N in QuickBooks (route 9)
 //   /api/invoice/run?reconcileRow=N → mark row N Paid if its balance is 0 (route 10)
+// Either can add &okla=<OK #> (recommended): the row is then checked, and
+// re-found if rows moved, so a stale row number can't bill the wrong elevator.
 // See src/lib/invoice.ts for the rules each step follows.
 async function handle(req: Request) {
   const denied = await rejectUnlessScheduler(req);
@@ -20,15 +22,18 @@ async function handle(req: Request) {
     const n = Number(v ?? ""); // whole numbers only — "2.5" or "2abc" is refused, not read as 2
     return Number.isInteger(n) && n >= FIRST_ROW ? n : null; // row 1 is the header
   };
+  const okla = params.get("okla");
   try {
     if (params.has("reconcileRow")) {
-      const row = toRow(params.get("reconcileRow"));
-      if (!row) return Response.json({ error: "bad row" }, { status: 400 });
+      const asked = toRow(params.get("reconcileRow"));
+      if (!asked) return Response.json({ error: "bad row" }, { status: 400 });
+      const row = await rowForMake(asked, okla);
       return Response.json({ ok: true, ...(await reconcileRow(row)) });
     }
     if (params.has("row")) {
-      const row = toRow(params.get("row"));
-      if (!row) return Response.json({ error: "bad row" }, { status: 400 });
+      const asked = toRow(params.get("row"));
+      if (!asked) return Response.json({ error: "bad row" }, { status: 400 });
+      const row = await rowForMake(asked, okla);
       const result = await invoiceRow(row);
       // Skips a person has to fix (the report already went out, but the bill
       // can't): tell Robert's phone instead of silently retrying every hour.
@@ -44,6 +49,7 @@ async function handle(req: Request) {
     }
     return Response.json({ error: "pass row or reconcileRow" }, { status: 400 });
   } catch (err) {
+    if (err instanceof NoSuchRow) return Response.json({ ok: true, invoiced: false, paid: false, skipped: err.message });
     // Make treats this answer as "nothing to do" and moves on (so one elevator
     // can't stop the run) — which means nobody would hear about it. So tell
     // Robert's phone here: which elevator, and what went wrong.
