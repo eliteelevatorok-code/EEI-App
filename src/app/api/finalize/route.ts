@@ -7,8 +7,8 @@ import { missingForForm } from "@/lib/tech";
 import { NoSuchRow, cell, readRow, requireElevatorRow } from "@/lib/sheet";
 import { inspectionBlocked } from "@/lib/inOrder";
 import { dispositionFor, reportFileName } from "@/lib/reportName";
-import { certConflict, inspectionDateProblem, monthYearProblem, noCertificate, noDueDate } from "@/lib/reportRules";
-import { parseIso, parseMdy, yyyy } from "@/lib/dates";
+import { certConflict, inspectionDateProblem, monthYearProblem, nextDue, noCertificate, noDueDate } from "@/lib/reportRules";
+import { parseIso, yyyy } from "@/lib/dates";
 
 export const runtime = "nodejs";
 
@@ -64,6 +64,7 @@ export async function POST(req: Request) {
 }
 const inFlight = new Set<string>();
 
+
 async function finish(payload: FinalizePayload): Promise<Response> {
   const e = payload.elevator, r = payload.report;
 
@@ -75,7 +76,6 @@ async function finish(payload: FinalizePayload): Promise<Response> {
   // skipped check.
   let sheetRow: number | null;
   let e2 = e;
-  let dueNow = "";
   let notesNow = "";
   try {
     sheetRow = e.row
@@ -95,7 +95,6 @@ async function finish(payload: FinalizePayload): Promise<Response> {
     if (missing.length) {
       return Response.json({ error: `These details are blank on the dashboard and the state form needs them: ${missing.map((m) => m.label).join(", ")}.` }, { status: 409 });
     }
-    dueNow = cell(rw, "due");
     notesNow = cell(rw, "notes");
     const why = inspectionBlocked({
       moneyPath: cell(rw, "moneyPath"),
@@ -121,17 +120,13 @@ async function finish(payload: FinalizePayload): Promise<Response> {
   // "Lawton City: Oct 9, 2026 (TV Civic center).pdf" — see reportName.ts.
   const fileName = reportFileName(account ?? "", dateText, building ?? "", okla ?? "");
 
-  // Next due date (Robert, 2026-10-28): none for a red-tagged or scrapped
-  // elevator. One with no due date (red-tagged last time) gets one again when it
-  // passes: inspection date + its cycle in years — the same date the automation
-  // sets when the cycle restarts (it keeps a blank one blank).
-  let due: string | undefined;
-  if (noDueDate(r.condition)) due = "";
-  else if (!dueNow.trim()) {
-    const md = parseMdy(dateText);
-    const years = /res/i.test(r.cycle) ? 1 : Math.max(1, parseInt(r.cycle, 10) || 1);
-    if (md) due = `${md.mo}/${md.mo === 2 && md.d === 29 ? 28 : md.d}/${md.y + years}`; // Feb 29 → Feb 28
-  }
+  // Next due date. BUSINESS RULE (Stephen, logic audit rule 1, 2026-11-28): the
+  // next cycle starts AT THE INSPECTION — next due = inspection date + the
+  // cycle in years, set here every time. (It used to change only when Due was
+  // blank, and otherwise waited for Make's yearly reset, which waits on billing;
+  // until then the sheet and the assistant showed last year's past date.)
+  // None for a red-tagged, scrapped or inactive elevator (Robert, 2026-10-28).
+  const due = noDueDate(r.condition) ? "" : nextDue(dateText, r.cycle || e2.cycle);
 
   // Flip the dashboard cells and save the PDF to Drive independently, so one
   // failing never blocks the other or loses the finished PDF.
