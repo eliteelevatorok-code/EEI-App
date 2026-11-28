@@ -81,3 +81,27 @@ describe("/api/finalize", () => {
     expect(m.saveReportFile).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("BUSINESS RULE: next due is set at the inspection", () => {
+  beforeEach(() => { vi.clearAllMocks(); m.row = fullRow(); m.gate = null; });
+  it("moves Due to inspection date + cycle even when a Due is already there", async () => {
+    m.row[COL.due] = "12/23/2026";
+    await send({ elevator: phone, report: report({ cycle: "2" }) });
+    const t = okToday();
+    const want = `${t.mo}/${t.mo === 2 && t.d === 29 ? 28 : t.d}/${t.y + 2}`;
+    expect(m.markInspected).toHaveBeenCalledWith(7, expect.any(String), expect.objectContaining({ due: want }));
+  });
+  it("clears Due for a red tag", async () => {
+    await send({ elevator: phone, report: report({ condition: "Red Tag", certIssue: "No" }) });
+    expect(m.markInspected).toHaveBeenCalledWith(7, expect.any(String), expect.objectContaining({ due: "" }));
+  });
+});
+import { nextDue } from "@/lib/reportRules";
+describe("nextDue", () => {
+  it("adds the cycle; Res = 1; Feb 29 → Feb 28", () => {
+    expect(nextDue("11/28/2026", "1")).toBe("11/28/2027");
+    expect(nextDue("11/28/2026", "Res")).toBe("11/28/2027");
+    expect(nextDue("2/29/2028", "1")).toBe("2/28/2029");
+    expect(nextDue("11/28/2026", "3")).toBe("11/28/2029");
+  });
+});

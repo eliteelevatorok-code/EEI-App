@@ -1,4 +1,4 @@
-import { daysBetween, isRealDay, isoToday, okToday, parseDate } from "@/lib/dates";
+import { daysBetween, isRealDay, isoToday, okToday, parseDate, parseMdy } from "@/lib/dates";
 
 // Rules for a finished report, checked on the report screen and again by the
 // server when it builds the PDF, so both always agree.
@@ -45,3 +45,11 @@ export function inspectionDateProblem(s: string): string {
 // flips the other one off; the server holds an old draft or a direct call to
 // the same rule, so the state form never shows both.
 export const certConflict = (certIssue: string, tempCert?: string) => certIssue === "Yes" && !!tempCert && tempCert !== "No";
+
+// Inspection date (M/D/YYYY) + cycle years ("Res" = 1). Feb 29 → Feb 28.
+export function nextDue(dateText: string, cycle: string): string | undefined {
+  const md = parseMdy(dateText);
+  if (!md) return undefined;
+  const years = /res/i.test(cycle) ? 1 : Math.max(1, parseInt(cycle, 10) || 1);
+  return `${md.mo}/${md.mo === 2 && md.d === 29 ? 28 : md.d}/${md.y + years}`;
+}
