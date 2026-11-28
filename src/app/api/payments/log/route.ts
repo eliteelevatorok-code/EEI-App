@@ -4,6 +4,8 @@ import { sendProblemAlert } from "@/lib/push";
 import { FIRST_ROW, cell, readRow } from "@/lib/sheet";
 
 export const runtime = "nodejs";
+// Vercel ends the request at this point instead of letting it hang (Make waits 120s).
+export const maxDuration = 60;
 
 // Called by the Make "daily lifecycle" scenario right before the yearly reset
 // (route "New timer set"): /api/payments/log?row=N saves row N's payment to the

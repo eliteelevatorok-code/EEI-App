@@ -6,6 +6,8 @@ import { isMasterOn } from "@/lib/switches";
 import { reconcileUnpaid } from "@/lib/payments";
 
 export const runtime = "nodejs";
+// Vercel ends the request at this point instead of letting it hang (Make waits 120s).
+export const maxDuration = 60;
 
 // Called every hour by the Make "push alerts" scenario.
 //
@@ -64,6 +66,11 @@ async function handle(req: Request) {
   }
 
   const [items, sent] = await Promise.all([alertItems(), readSent()]);
+  // Can't tell what was already sent (Google down?) → stay quiet this hour
+  // rather than risk re-sending everything; the next run tries again.
+  if (!sent) {
+    return Response.json({ ok: true, morning: false, waiting: items.length, alert: null, dry, calendly, unpaidPaid, sent: 0, pruned: 0, quiet: "couldn't read what was already sent" });
+  }
   // The first run of the day (Make starts at 7am Oklahoma time) is the summary.
   const morning = params.has("summary") || sent.day !== todayNum();
   const toSend = morning ? items : items.filter((i) => !sent.keys.has(i.key));
@@ -71,11 +78,17 @@ async function handle(req: Request) {
   const alert = toSend.length ? compose(toSend, morning) : null;
   let result = { sent: 0, pruned: 0 };
   if (!dry) {
+    // Remember today + what's currently waiting (things that went away drop off)
+    // FIRST, and only then buzz. If it can't be recorded, don't buzz: otherwise
+    // the next hour would think nothing was sent and send it all again.
+    try {
+      await saveSent(items.map((i) => i.key), sent);
+    } catch {
+      return Response.json({ ok: true, morning, waiting: items.length, alert: null, dry, calendly, unpaidPaid, sent: 0, pruned: 0, quiet: "couldn't record what's being sent" });
+    }
     if (alert) result = await sendAlert(alert.title, alert.body, alert.url, alert.tag);
     // A reminder that reached a phone is done — it mustn't come back tomorrow.
     if (result.sent) await dropReminders(toSend.filter((i) => i.key.startsWith("remind:")).map((i) => i.key.slice(7)));
-    // Remember today + what's currently waiting (things that went away drop off).
-    await saveSent(items.map((i) => i.key));
   }
   return Response.json({ ok: true, morning, waiting: items.length, alert, dry, calendly, unpaidPaid, ...result, ...(dry ? { items } : {}) });
 }
