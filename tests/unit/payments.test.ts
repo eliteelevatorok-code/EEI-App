@@ -47,20 +47,30 @@ describe("reading the tabs", () => {
 
 describe("logPayment (Make calls it before the yearly reset)", () => {
   it("logs a paid elevator once", async () => {
-    sheet.readRow.mockResolvedValue(elevator({ paid: "Paid" }));
+    sheet.readRow.mockResolvedValue(elevator({ paid: "Paid", invoice: "Sent" }));
     expect(await logPayment(5)).toEqual({ logged: true });
     expect(google.appendRow).toHaveBeenCalledWith("Payments!A:H", ["11/28/2026", "990001", "Civic Center", "Lawton City", "1250", "77", "9/11/2026", ISO]);
   });
   it("skips one already logged (same invoice)", async () => {
-    sheet.readRow.mockResolvedValue(elevator({ paid: "Paid" }));
+    sheet.readRow.mockResolvedValue(elevator({ paid: "Paid", invoice: "Sent" }));
     tabs.payments = [["9/20/2026", "990001", "", "", "", "77", "1/1/2020"]];
     expect(await logPayment(5)).toEqual({ logged: false, skipped: "already logged" });
     expect(google.appendRow).not.toHaveBeenCalled();
   });
   it("without an invoice #, the same trip day counts as already logged", async () => {
-    sheet.readRow.mockResolvedValue(elevator({ paid: "Paid", invoiceId: "" }));
+    sheet.readRow.mockResolvedValue(elevator({ paid: "Paid", invoiceId: "", report: "Sent" }));
     tabs.payments = [["9/20/2026", "990001", "", "", "", "88", "9/11/2026"]];
     expect(await logPayment(5)).toEqual({ logged: false, skipped: "already logged" });
+  });
+  it("refuses Paid marked before this year's inspection (the reset would skip a year)", async () => {
+    sheet.readRow.mockResolvedValue(elevator({ paid: "Paid", invoiceId: "", tripDay: "", due: "6/16/2027" }));
+    expect(await logPayment(5)).toEqual({ logged: false, refused: expect.stringMatching(/before this year's inspection.*put 6\/16\/2027 back/) });
+    expect(google.appendRow).not.toHaveBeenCalled();
+    // Any sign the inspection happened this cycle is enough.
+    for (const done of [{ visit: "Inspected" }, { report: "Sent" }, { invoice: "Sent" }] as Record<string, string>[]) {
+      sheet.readRow.mockResolvedValue(elevator({ paid: "Paid", ...done }));
+      expect((await logPayment(5)).refused).toBeUndefined();
+    }
   });
   it("no elevator / not paid", async () => {
     sheet.readRow.mockResolvedValue({});
