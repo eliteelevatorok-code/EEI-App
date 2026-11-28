@@ -296,6 +296,17 @@ function calendly(method, url, body) {
   const cal = state.calendly || {};
   if (method !== "GET") out("calendly-write", { method, path: u.pathname, body: body && body.toString("utf8") });
   if (u.pathname === "/users/me") return json(200, { resource: cal.me || { uri: "https://api.calendly.com/users/RIG", timezone: "America/Chicago", name: "Rig Robert" } });
+  // Bookings: state.calendly.events = [{ uri, status: "active"|"canceled", start_time, created_at, invitees: [...] }]
+  if (u.pathname === "/scheduled_events") {
+    const status = u.searchParams.get("status"), min = Date.parse(u.searchParams.get("min_start_time") || "1970-01-01");
+    const collection = (cal.events || []).filter((e) => e.status === status && Date.parse(e.start_time) >= min).map(({ invitees, ...e }) => e);
+    return json(200, { collection, pagination: { next_page: null } });
+  }
+  const evInv = u.pathname.match(/^\/scheduled_events\/([\w-]+)\/invitees$/);
+  if (evInv) {
+    const ev = (cal.events || []).find((e) => e.uri.endsWith("/" + evInv[1]));
+    return json(200, { collection: ev ? ev.invitees : [], pagination: { next_page: null } });
+  }
   const key = u.pathname.replace(/^\//, "");
   const hit = cal[key];
   if (hit) return json(200, hit);

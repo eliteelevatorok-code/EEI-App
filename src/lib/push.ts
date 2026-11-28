@@ -5,6 +5,7 @@ import { cell, readRows } from "@/lib/sheet";
 import { isMasterOn, isRowPaused } from "@/lib/switches";
 import { finishedReport } from "@/lib/report";
 import { safetyAnswer } from "@/lib/records";
+import { duplicateOklas, rowIssues } from "@/lib/rowHealth";
 import { dueReminders, readReminders } from "@/lib/reminders";
 import { readUnpaid } from "@/lib/payments";
 import { LIMIT } from "@/lib/timeLimit";
@@ -121,9 +122,15 @@ export async function alertItems(ignoreMaster = false): Promise<AlertItem[]> {
   if (!ignoreMaster && !(await isMasterOn())) return [];
   const today = todayNum();
   const out: AlertItem[] = [];
-  for (const r of await readRows()) {
+  const rows = await readRows();
+  const dups = duplicateOklas(rows);
+  for (const r of rows) {
     const okla = cell(r, "okla");
-    if (!okla || isRowPaused(r)) continue; // blank row, or a paused elevator
+    if (!okla) continue;
+    // Hand-edit problems first — even on a paused row (a mistyped "off" is one of them).
+    for (const i of rowIssues(r)) out.push({ key: i.key, okla, building: cell(r, "building"), title: i.title });
+    if (dups.has(okla)) out.push({ key: `dupokla:${okla}`, okla, building: cell(r, "building"), title: `OK # ${okla} is on more than one row — everything would be sent twice; delete or renumber one` });
+    if (isRowPaused(r)) continue; // a paused elevator
     const building = cell(r, "building");
     const visit = cell(r, "visit");
     const add = (key: string, title: string) => out.push({ key, okla, building, title });
