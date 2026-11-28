@@ -1,5 +1,6 @@
 import { after } from "next/server";
-import { uploadFile } from "@/lib/google";
+import { saveFileReplacing } from "@/lib/google";
+import { FILE_KINDS_TEXT, fileKind } from "@/lib/fileKind";
 import { sendAlert } from "@/lib/push";
 import { findForPO, recordPO } from "@/lib/po";
 import { PO_CLOSED } from "@/lib/oldLinks";
@@ -51,10 +52,17 @@ export async function POST(req: Request) {
       return Response.json({ error: "That file is over 4 MB — please send a smaller one." }, { status: 400 });
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
+    // Judge the file by its content, and save it under the matching extension
+    // and type — never the sender's (round 2: any file went into Drive as-is).
+    const kind = fileKind(bytes, file.name);
+    if (!kind) {
+      return Response.json({ error: `That file type can't be accepted — please send ${FILE_KINDS_TEXT}.` }, { status: 400 });
+    }
     const safeName = `PO-${el.okla}-${po}`.replace(/[^\w.-]/g, "_");
-    const ext = (file.name.match(/\.[a-zA-Z0-9]{1,6}$/) || [""])[0];
     try {
-      fileLink = await uploadFile(safeName + ext, bytes, file.type || "application/octet-stream", el.account);
+      // Same PO sent again (double tap, retry, corrected scan) replaces the
+      // file instead of adding another copy next to it.
+      fileLink = await saveFileReplacing(safeName + kind.ext, bytes, kind.mime, el.account);
     } catch {
       // Don't lose the PO number just because the attachment failed to store.
       fileLink = "";
