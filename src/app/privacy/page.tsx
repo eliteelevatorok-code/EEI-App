@@ -27,6 +27,15 @@ export default function PrivacyPage() {
           own Google Drive. It can only open files it created itself — nothing else in anyone&apos;s Drive.
         </p>
         <p>
+          <span className="font-semibold text-ink">Other services we use:</span> Make (sends our reminder and report
+          emails), Calendly (inspection bookings), and Anthropic (the app&apos;s built-in assistant, used by our staff; it
+          sees the elevator details needed to answer a question and does not keep them to train its models).
+        </p>
+        <p>
+          <span className="font-semibold text-ink">Cookies:</span> only the ones that keep our staff signed in. No
+          advertising or tracking cookies, and the customer pages opened from our emails set none.
+        </p>
+        <p>
           <span className="font-semibold text-ink">Questions or removal:</span> email{" "}
           <a className="text-accent-ink underline" href="mailto:elite.elevator.ok@gmail.com">
             elite.elevator.ok@gmail.com

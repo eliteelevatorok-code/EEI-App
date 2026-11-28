@@ -1,5 +1,6 @@
 import { todayNum } from "@/lib/dates";
-import { alertItems, readSent, saveSent, sendAlert, type AlertItem } from "@/lib/push";
+import { alertItems, readSent, saveSent, sendAlert, sendProblemAlert, type AlertItem } from "@/lib/push";
+import { dailyBackup } from "@/lib/backup";
 import { rejectUnlessScheduler } from "@/lib/schedulerKey";
 import { dropReminders } from "@/lib/reminders";
 import { syncBookings } from "@/lib/booking";
@@ -65,6 +66,18 @@ async function handle(req: Request) {
     }
   }
 
+  // The dashboard's daily backup (src/lib/backup.ts) — once a day, never in the
+  // way of the alerts. A failed backup buzzes the phone (once a day).
+  let backup: Awaited<ReturnType<typeof dailyBackup>> | { error: string } | null = null;
+  if (!dry) {
+    try {
+      backup = await dailyBackup();
+    } catch (err) {
+      backup = { error: err instanceof Error ? err.message : String(err) };
+      await sendProblemAlert("", "(the dashboard)", "daily backup", backup.error).catch(() => {});
+    }
+  }
+
   const [items, sent] = await Promise.all([alertItems(), readSent()]);
   // Can't tell what was already sent (Google down?) → stay quiet this hour
   // rather than risk re-sending everything; the next run tries again.
@@ -90,7 +103,7 @@ async function handle(req: Request) {
     // A reminder that reached a phone is done — it mustn't come back tomorrow.
     if (result.sent) await dropReminders(toSend.filter((i) => i.key.startsWith("remind:")).map((i) => i.key.slice(7)));
   }
-  return Response.json({ ok: true, morning, waiting: items.length, alert, dry, calendly, unpaidPaid, ...result, ...(dry ? { items } : {}) });
+  return Response.json({ ok: true, morning, waiting: items.length, alert, dry, calendly, unpaidPaid, backup, ...result, ...(dry ? { items } : {}) });
 }
 
 // One short line per alert — Robert reads the title and taps. The screen it
