@@ -15,7 +15,11 @@ import { addDays, dayNum, dayNumOf, fromDayNum, todayNum } from "@/lib/dates";
 // dashboard's private Config tab, which only the app's Google robot account can
 // read. Each subscribed phone is one row in the PushSubs tab.
 
-type PushConfig = { publicKey: string; privateKey: string; contact: string; runSecret: string };
+// runSecretNext: the NEXT scheduler key during a rotation (Config row
+// pushRunSecretNext). While it's set, the scheduled endpoints accept either key, so
+// the Make scenarios can be moved over one at a time with no refused runs
+// (docs/ops-runbook.md, "Rotate the scheduler key").
+type PushConfig = { publicKey: string; privateKey: string; contact: string; runSecret: string; runSecretNext: string };
 
 // Read from Config and reused for a few minutes (CONFIG_TTL). It used to be read
 // ONCE per server instance for its whole life (stress test round 2, 2026-11-28):
@@ -35,6 +39,7 @@ export async function getPushConfig(now = Date.now()): Promise<PushConfig> {
     privateKey: map.get("vapidPrivate") ?? "",
     contact: map.get("pushContact") ?? "mailto:elite.elevator.ok@gmail.com",
     runSecret: (map.get("pushRunSecret") ?? "").trim(),
+    runSecretNext: (map.get("pushRunSecretNext") ?? "").trim(),
   };
   cached = { at: now, cfg };
   return cfg;

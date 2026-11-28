@@ -105,11 +105,13 @@ export async function POST(req: Request) {
     }
 
     messages = trim(closeUnanswered(messages));
+    // Leave a few seconds of the 60-second limit to send the answer back.
+    const deadline = Date.now() + (maxDuration - 5) * 1000;
     let cleaned = false;
     for (let round = 0; round < MAX_ROUNDS; round++) {
       let reply;
       try {
-        reply = await callClaude(messages, looking);
+        reply = await callClaude(messages, looking, deadline);
       } catch (e) {
         // Anthropic refused the chat itself (something saved in it earlier) →
         // keep only the plain words of the conversation and ask once more, so
@@ -117,7 +119,7 @@ export async function POST(req: Request) {
         if (!(e instanceof BadChatError) || cleaned) throw e;
         cleaned = true;
         messages = plainChat(messages);
-        reply = await callClaude(messages, looking);
+        reply = await callClaude(messages, looking, deadline);
       }
       messages = [...messages, { role: "assistant", content: reply.content }];
       if (reply.stop_reason !== "tool_use") return Response.json({ messages, changed });

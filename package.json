@@ -10,7 +10,8 @@
     "test": "vitest run",
     "rig": "bash tests/rig/run.sh",
     "attack": "node tests/rig/attack-api.mjs && node tests/rig/attack-finalize.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "eval": "vitest run -c vitest.evals.config.ts"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.9.1",
