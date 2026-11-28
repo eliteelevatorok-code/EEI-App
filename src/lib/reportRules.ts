@@ -1,4 +1,4 @@
-import { isoToday } from "@/lib/dates";
+import { daysBetween, isRealDay, isoToday, okToday, parseDate } from "@/lib/dates";
 
 // Rules for a finished report, checked on the report screen and again by the
 // server when it builds the PDF, so both always agree.
@@ -28,3 +28,20 @@ export function monthYearProblem(s: string): string {
   if (y > ty || (y === ty && mo > tm)) return "that's in the future";
   return "";
 }
+
+// The inspection date must be a real day, not in the future, and not more than
+// a year back. The server took 2031-06-01 and set the next due date to 2032
+// (stress test, 2026-11-28). Returns a sentence, or "" if fine.
+export function inspectionDateProblem(s: string): string {
+  const p = parseDate(s.trim());
+  if (!p || !isRealDay(p)) return "the inspection date isn't a real date";
+  const off = daysBetween(okToday(), p);
+  if (off > 0) return "the inspection date is in the future";
+  if (off < -366) return "the inspection date is more than a year ago";
+  return "";
+}
+
+// A full certificate and a temporary one are either/or — the report screen
+// flips the other one off; the server holds an old draft or a direct call to
+// the same rule, so the state form never shows both.
+export const certConflict = (certIssue: string, tempCert?: string) => certIssue === "Yes" && !!tempCert && tempCert !== "No";

@@ -197,6 +197,7 @@ export async function saveSent(keys: string[], prev: Sent): Promise<void> {
 function plainReason(error: string): string {
   const e = error.toLowerCase();
   if (e.startsWith("there's ")) return error; // already said plainly by the app
+  if (e.includes("columns have moved")) return "columns were moved in the Elevators tab, so everything is on hold — undo the move and it starts again";
   if (e.includes("invalid_grant")) return "the QuickBooks connection needs signing in again";
   if (e.includes("not a valid date")) return "a date on it isn't a real date";
   if (e.includes("email") || e.includes("recipient") || e.includes("invalid to")) return "the email address doesn't look right";
