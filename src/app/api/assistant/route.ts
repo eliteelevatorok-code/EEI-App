@@ -2,6 +2,7 @@ import { AssistantError, BadChatError, callClaude, keyStatus, type Block, type M
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { describe, isChange, runTool, type ChangeCard } from "@/lib/assistant/tools";
 import { getPushConfig } from "@/lib/push";
+import { fitToolResult } from "@/lib/assistant/fit";
 
 export const runtime = "nodejs";
 export const maxDuration = 60; // a few back-and-forth lookups can take a while
@@ -141,7 +142,7 @@ export async function POST(req: Request) {
         }
         try {
           const out = await runTool(b.name, b.input);
-          results.push({ type: "tool_result", tool_use_id: b.id, content: JSON.stringify(out).slice(0, 30000) });
+          results.push({ type: "tool_result", tool_use_id: b.id, content: fitToolResult(out) });
         } catch (e) {
           results.push({ type: "tool_result", tool_use_id: b.id, content: errText(e), is_error: true });
         }
