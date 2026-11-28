@@ -112,6 +112,15 @@ export async function requireElevatorRow(row: number, okla?: string): Promise<nu
 }
 export class NoSuchRow extends Error {}
 
+// For the Make calls that name a row (?row=N, optionally &okla=…). Make reads
+// the sheet at the start of a run and calls once per row; a row inserted or
+// deleted meanwhile shifts every number after it, and "bill row 7" would bill
+// the wrong elevator (stress test B3). With okla, the row is checked and
+// re-found by OK # (requireElevatorRow). Without it, behaves as before.
+export async function rowForMake(row: number, okla: string | null): Promise<number> {
+  return okla?.trim() ? requireElevatorRow(row, okla) : row;
+}
+
 // Write any number of cells on one row in a single request, by column name.
 export const writeRow = (row: number, values: Partial<Record<Col, string>>) => {
   // Setting Scheduling (by hand, the assistant, …) also stamps or clears when it was sent.

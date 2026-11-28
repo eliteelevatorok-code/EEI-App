@@ -1,7 +1,7 @@
 import { logPayment } from "@/lib/payments";
 import { rejectUnlessScheduler } from "@/lib/schedulerKey";
 import { sendProblemAlert } from "@/lib/push";
-import { FIRST_ROW, cell, readRow } from "@/lib/sheet";
+import { FIRST_ROW, NoSuchRow, cell, readRow, rowForMake } from "@/lib/sheet";
 
 export const runtime = "nodejs";
 // Vercel ends the request at this point instead of letting it hang (Make waits 120s).
@@ -16,8 +16,10 @@ async function handle(req: Request) {
   const n = Number(new URL(req.url).searchParams.get("row") ?? "");
   if (!Number.isInteger(n) || n < FIRST_ROW) return Response.json({ error: "bad row" }, { status: 400 });
   try {
-    return Response.json({ ok: true, ...(await logPayment(n)) });
+    // &okla=… (recommended): check the row still holds that elevator — see rowForMake.
+    return Response.json({ ok: true, ...(await logPayment(await rowForMake(n, new URL(req.url).searchParams.get("okla")))) });
   } catch (err) {
+    if (err instanceof NoSuchRow) return Response.json({ ok: true, logged: false, skipped: err.message });
     // The reset still goes ahead (Make moves on), so say so on Robert's phone.
     const message = err instanceof Error ? err.message : "failed";
     const r = await readRow(n).catch(() => [] as string[]);
