@@ -1,6 +1,7 @@
 import { setTechDetails } from "@/lib/roster";
 import { NoSuchRow, requireElevatorRow } from "@/lib/sheet";
 import { BASIC_KEYS, TECH_KEYS, type BasicKey, type TechKey } from "@/lib/tech";
+import { LayoutError } from "@/lib/layout";
 
 export const runtime = "nodejs";
 
@@ -34,6 +35,7 @@ export async function POST(req: Request) {
     return Response.json({ ok: true });
   } catch (err) {
     if (err instanceof NoSuchRow) return Response.json({ error: err.message }, { status: 404 });
+    if (err instanceof LayoutError) return Response.json({ error: err.message }, { status: 503 }); // not "try again": it won't fix itself
     return Response.json({ error: "Couldn't save just now — try again in a minute." }, { status: 502 });
   }
 }
