@@ -171,8 +171,13 @@ function google(method, url, body) {
     state.drive = state.drive || {};
     const files = state.drive;
     if (u.pathname === "/drive/v3/files" && method === "GET") {
-      const name = (u.searchParams.get("q") || "").match(/name='((?:[^'\\]|\\.)*)'/)?.[1]?.replace(/\\'/g, "'");
-      const hits = Object.entries(files).filter(([, v]) => v.folder && v.name === name).map(([id]) => ({ id }));
+      const q = u.searchParams.get("q") || "";
+      const name = q.match(/name='((?:[^'\\]|\\.)*)'/)?.[1]?.replace(/\\(.)/g, "$1");
+      const parent = q.match(/'([\w-]+)' in parents/)?.[1];
+      const wantFolder = q.includes("application/vnd.google-apps.folder");
+      const hits = Object.entries(files)
+        .filter(([, v]) => !!v.folder === wantFolder && v.name === name && !v.trashed && (!parent || (v.parents || []).includes(parent)))
+        .map(([id]) => ({ id, webViewLink: `https://drive.google.com/file/d/${id}/view` }));
       return json(200, { files: hits });
     }
     if (u.pathname === "/drive/v3/files" && method === "POST") {
@@ -196,6 +201,15 @@ function google(method, url, body) {
       save(state);
       out("drive-upload", { id, name: meta.name, parents: meta.parents, size: bytes.length });
       return json(200, { id, webViewLink: `https://drive.google.com/file/d/${id}/view` });
+    }
+    const pm = u.pathname.match(/^\/upload\/drive\/v3\/files\/([\w-]+)$/);
+    if (pm && method === "PATCH") {
+      if (!files[pm[1]]) return json(404, { error: { message: "File not found" } });
+      fs.writeFileSync(path.join(path.dirname(STATE), "drive", pm[1] + ".pdf"), body);
+      files[pm[1]].size = body.length;
+      save(state);
+      out("drive-replace", { id: pm[1], name: files[pm[1]].name, size: body.length });
+      return json(200, { id: pm[1] });
     }
     const fm = u.pathname.match(/^\/drive\/v3\/files\/([\w-]+)$/);
     if (fm) {
