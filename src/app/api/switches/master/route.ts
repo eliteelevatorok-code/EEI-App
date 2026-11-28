@@ -3,7 +3,7 @@ import { elevatorLayoutProblems } from "@/lib/google";
 import { LayoutError } from "@/lib/layout";
 import { sendProblemAlert } from "@/lib/push";
 import { noteCheck } from "@/lib/heartbeat";
-import { masterFrom } from "@/lib/switches";
+import { masterState } from "@/lib/switches";
 import { rejectUnlessScheduler } from "@/lib/schedulerKey";
 import { fillMissingTokens } from "@/lib/sheet";
 import { fastTrackDue, isNormalCheck } from "@/lib/tick";
@@ -40,7 +40,13 @@ async function handle(req: Request) {
     return 0;
   });
   const cfg = await readConfig();
-  const master = masterFrom(cfg) ? "On" : "Off";
+  const state = masterState(cfg);
+  const master = state.on ? "On" : "Off";
+  // A master switch nobody can read ("of", "maybe", blank) holds everything —
+  // and says so once a day, so a typo can't silently stop or run the business.
+  if (state.unreadable !== undefined) {
+    await sendProblemAlert("", "The master switch", "the automation", `the master switch says "${state.unreadable}", so everything is paused — set it to On or Off in the app`).catch(() => null);
+  }
   // Checks were missed (an outage)? One alert, now that they get through again.
   // Never stops or delays the answer Make is waiting for beyond its time limits.
   await noteCheck(cfg, master === "On").catch((e) => console.error("[heartbeat]", e));
