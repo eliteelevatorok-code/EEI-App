@@ -12,8 +12,14 @@ export const runtime = "nodejs";
 // Report step (it's set only once the report has been emailed); the value must
 // be one of that step's choices (or blank to clear); the Trip day must be a real
 // date (saved M/D/YYYY); and the OK # must match, so a moved row can't be hit.
+//
+// `from` (optional): the value this screen showed. If the cell holds something
+// else now — another tab or phone, the automation, or a hand edit changed it —
+// nothing is written (409) and the screen asks for a refresh. Stress test round
+// 2 (2026-11-28): a stale tab clearing "Sent" made Make send that email AGAIN,
+// and a stale "Booked" could undo a Calendly cancellation.
 export async function POST(req: Request) {
-  let body: { row?: number; okla?: string; col?: string; value?: string };
+  let body: { row?: number; okla?: string; col?: string; value?: string; from?: string };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -30,6 +36,7 @@ export async function POST(req: Request) {
     return Response.json({ error: "The report step is set automatically once the report has been emailed." }, { status: 400 });
   }
   if (typeof body.value !== "string" || body.value.length > 200) return Response.json({ error: "Bad value" }, { status: 400 });
+  if (body.from !== undefined && (typeof body.from !== "string" || body.from.length > 200)) return Response.json({ error: "Bad value" }, { status: 400 });
   let value = body.value.trim();
   if (value && def.date) {
     const iso = toIsoDate(value);
@@ -44,6 +51,15 @@ export async function POST(req: Request) {
   }
   try {
     const at = await requireElevatorRow(row as number, body.okla); // the right elevator, even if rows moved
+    if (typeof body.from === "string") {
+      const now = cell(await readRow(at), def.key);
+      if (now !== body.from.trim()) {
+        return Response.json(
+          { error: `${def.label} was changed to ${now ? `"${now}"` : "blank"} since this screen loaded (another tab, the automation, or the sheet). Nothing was saved — refresh and try again.`, current: now },
+          { status: 409 },
+        );
+      }
+    }
     // Paid starts next year's cycle (Make's yearly reset) and logs the payment.
     // Before the inspection that would skip this year's inspection and log money
     // for work not done (stress test L1) — so only once it's inspected.
