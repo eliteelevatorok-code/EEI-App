@@ -1,7 +1,6 @@
-import { randomBytes } from "node:crypto";
 import type { Account, Elevator, Field, LifecycleStage } from "@/lib/data";
 import { appendRow } from "@/lib/google";
-import { COL, FAST_COL, FIRST_ROW, TAB, cell, letter, readRows, writeRow, type Col } from "@/lib/sheet";
+import { COL, FAST_COL, FIRST_ROW, TAB, cell, letter, newLinkToken, readRows, writeRow, type Col } from "@/lib/sheet";
 import { FAST_ORDER } from "@/lib/fasttrack";
 import { safetyAnswer } from "@/lib/records";
 import { TECH, type BasicKey, type TechKey } from "@/lib/tech";
@@ -137,7 +136,7 @@ export async function appendElevator(f: NewElevatorInput): Promise<number | null
     f.price, f.moneyPath, f.due,
   ]);
   if (row) {
-    const extra: Partial<Record<Col, string>> = { token: randomBytes(16).toString("hex") };
+    const extra: Partial<Record<Col, string>> = { token: newLinkToken() };
     for (const t of TECH) if (f[t.key]) extra[t.key] = f[t.key];
     try {
       await writeRow(row, extra);
