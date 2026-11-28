@@ -34,7 +34,10 @@ export NEXT_PUBLIC_DASHBOARD_SHEET_ID="$SANDBOX_SHEET" RIG_SHEET_ID="$SANDBOX_SH
 export RIG_STATE="$RIG_DIR/state.json" RIG_OUTBOX="$RIG_DIR/outbox.jsonl" RIG_FAULTS="$RIG_DIR/faults.json"
 export NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_Y2xlcmsuZXhhbXBsZS5jb20k CLERK_SECRET_KEY=sk_live_dummy NEXT_TELEMETRY_DISABLED=1
 if [ "${RIG_SKIP_BUILD:-}" != 1 ]; then (cd "$APP" && npx next build >"$RIG_DIR/build.log" 2>&1) || { tail -30 "$RIG_DIR/build.log"; exit 1; }; fi
-pkill -f "next start -p $PORT" 2>/dev/null || true
+# Stop a previous rig server on this port (only one started with RIG_STATE, i.e. ours).
+for pid in $(ss -ltnp 2>/dev/null | grep ":$PORT " | grep -o 'pid=[0-9]*' | cut -d= -f2); do
+  if tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -q '^RIG_STATE='; then kill "$pid"; sleep 1; else echo "port $PORT is used by something else"; exit 1; fi
+done
 cd "$APP"
 LOCAL_TEST_OPEN=1 NODE_OPTIONS="--require $REPO/tests/rig/preload.cjs" nohup npx next start -p "$PORT" >"$RIG_DIR/server.log" 2>&1 &
 for _ in $(seq 1 60); do curl -sf -o /dev/null "http://127.0.0.1:$PORT/privacy" && break; sleep 1; done
