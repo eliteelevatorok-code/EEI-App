@@ -128,11 +128,16 @@ export const schedSentTime = (s: string) => {
 // from emails (/po, /maint, /pay, /api/report). Null if the token is unknown.
 export async function findByToken(token: string): Promise<{ row: number; cells: string[] } | null> {
   const t = token.trim();
-  if (!t) return null;
+  // Every real code is 32 hex characters (randomBytes(16)); anything else can't
+  // match, so don't spend one of Google's ~60 reads a minute finding that out.
+  if (!isLinkToken(t)) return null;
   const rows = await readRows();
   const i = rows.findIndex((r) => cell(r, "token") === t);
   return i === -1 ? null : { row: FIRST_ROW + i, cells: rows[i] };
 }
+
+export const newLinkToken = () => randomBytes(16).toString("hex");
+export const isLinkToken = (t: string) => /^[0-9a-f]{32}$/i.test(t);
 
 // Every elevator needs a link token (the code inside every emailed link). The
 // app's New elevator form makes one, but a row typed straight into the sheet has
@@ -149,7 +154,7 @@ export async function fillMissingTokens(): Promise<number> {
   const rows = await readRows();
   const cells: [string, string][] = [];
   rows.forEach((r, i) => {
-    if (cell(r, "okla") && !cell(r, "token")) cells.push([`${TAB}!${letter(COL.token)}${FIRST_ROW + i}`, randomBytes(16).toString("hex")]);
+    if (cell(r, "okla") && !cell(r, "token")) cells.push([`${TAB}!${letter(COL.token)}${FIRST_ROW + i}`, newLinkToken()]);
     const active = r[COL.active] ?? "";
     if (active !== "Off" && active.trim().toLowerCase() === "off") cells.push([`${TAB}!${letter(COL.active)}${FIRST_ROW + i}`, "Off"]);
   });
