@@ -263,12 +263,23 @@ export async function uploadFile(
   return res.data.webViewLink ?? `https://drive.google.com/file/d/${res.data.id}/view`;
 }
 
-// Save a finished report: if the account's folder already has a file with this
-// exact name (same customer, date and building — see reportName.ts), its content
-// is replaced instead of adding a second copy. Drive keeps the earlier version
-// in the file's history. Double taps, retries and corrected re-finishes all end
-// with ONE file (stress test, 2026-11-28).
-export async function saveReportFile(name: string, bytes: Uint8Array, account?: string): Promise<string> {
+// Save a file by name: if the account's folder already has a file with this
+// exact name, its content is replaced instead of adding a second copy. Drive
+// keeps the earlier version in the file's history. Double taps, retries and
+// corrected re-sends all end with ONE file (stress test, 2026-11-28). Two saves
+// of the same name at the same moment (a double-tapped submit) share one upload
+// on this server instance instead of racing to create two files.
+const saving = new Map<string, Promise<string>>();
+export function saveFileReplacing(name: string, bytes: Uint8Array, mimeType: string, account?: string): Promise<string> {
+  const key = `${account ?? ""}/${name}`;
+  const running = saving.get(key);
+  if (running) return running;
+  const p = replaceOrUpload(name, bytes, mimeType, account).finally(() => saving.delete(key));
+  saving.set(key, p);
+  return p;
+}
+
+async function replaceOrUpload(name: string, bytes: Uint8Array, mimeType: string, account?: string): Promise<string> {
   const client = await driveOwner();
   const parent = account ? await findOrCreateFolder(account, REPORTS_FOLDER_ID) : REPORTS_FOLDER_ID;
   const q = `trashed=false and '${parent}' in parents and name='${name.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
@@ -276,12 +287,16 @@ export async function saveReportFile(name: string, bytes: Uint8Array, account?: 
     url: `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,webViewLink)`,
   }, LIMIT.drive, "Google Drive");
   const existing = found.data.files?.[0];
-  if (!existing) return uploadFile(name, bytes, "application/pdf", account);
+  if (!existing) return uploadFile(name, bytes, mimeType, account);
   await googleRequest(client, {
     url: `https://www.googleapis.com/upload/drive/v3/files/${existing.id}?uploadType=media`,
     method: "PATCH",
-    headers: { "Content-Type": "application/pdf" },
+    headers: { "Content-Type": mimeType },
     body: Buffer.from(bytes),
   }, LIMIT.driveUpload, "Google Drive upload");
   return existing.webViewLink ?? `https://drive.google.com/file/d/${existing.id}/view`;
 }
+
+// A finished report (same customer, date and building → same name, see reportName.ts).
+export const saveReportFile = (name: string, bytes: Uint8Array, account?: string) =>
+  saveFileReplacing(name, bytes, "application/pdf", account);
