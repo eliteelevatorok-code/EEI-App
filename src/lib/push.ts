@@ -17,19 +17,27 @@ import { addDays, dayNum, dayNumOf, fromDayNum, todayNum } from "@/lib/dates";
 
 type PushConfig = { publicKey: string; privateKey: string; contact: string; runSecret: string };
 
-// Read once per server instance and reused — if a key in Config is changed, the
-// app picks it up on its next fresh start (e.g. the next deploy).
-let cached: PushConfig | null = null;
-export async function getPushConfig(): Promise<PushConfig> {
-  if (cached) return cached;
+// Read from Config and reused for a few minutes (CONFIG_TTL). It used to be read
+// ONCE per server instance for its whole life (stress test round 2, 2026-11-28):
+// after a key was changed in Config — say the scheduler key was rotated because
+// it leaked — old server instances kept accepting the old key and refusing the
+// new one, at random, for hours; and an instance that started while the
+// pushRunSecret row was blank or being edited refused every scheduled call
+// until it happened to restart. Now a change is picked up within minutes, and a
+// blank scheduler key is never kept (it's read again on the next call).
+export const CONFIG_TTL = 5 * 60_000;
+let cached: { at: number; cfg: PushConfig } | null = null;
+export async function getPushConfig(now = Date.now()): Promise<PushConfig> {
+  if (cached && now - cached.at < CONFIG_TTL && cached.cfg.runSecret) return cached.cfg;
   const map = await readConfig();
-  cached = {
+  const cfg = {
     publicKey: map.get("vapidPublic") ?? "",
     privateKey: map.get("vapidPrivate") ?? "",
     contact: map.get("pushContact") ?? "mailto:elite.elevator.ok@gmail.com",
-    runSecret: map.get("pushRunSecret") ?? "",
+    runSecret: (map.get("pushRunSecret") ?? "").trim(),
   };
-  return cached;
+  cached = { at: now, cfg };
+  return cfg;
 }
 
 type Sub = { endpoint: string; keys: { p256dh: string; auth: string } };
