@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 import { Button, PublicPage } from "@/components/ui";
 import { logEvent, startPageLog } from "@/lib/pageLog";
 import { call } from "@/lib/net";
+import { PAY_NOTHING_DUE } from "@/lib/oldLinks";
 
-type Info = { building: string; price?: string; alreadyPaid?: boolean; real?: boolean; payUrl?: string };
+type Info = { building: string; price?: string; alreadyPaid?: boolean; nothingDue?: boolean; real?: boolean; payUrl?: string };
 
 // The "Pay your invoice" screen (linked from the invoice and reminder emails).
 // Real company: one button to QuickBooks' own pay-online page; QuickBooks'
@@ -29,7 +30,7 @@ export default function PayForm({ token }: { token: string }) {
       .then((d) => {
         setInfo(d);
         if (d.alreadyPaid) setDone(true);
-        logEvent("page shown", d.alreadyPaid ? "already paid" : d.real ? (d.payUrl ? "Pay online button" : "no pay link (QuickBooks email only)") : "test Pay now button");
+        logEvent("page shown", d.nothingDue ? "nothing due" : d.alreadyPaid ? "already paid" : d.real ? (d.payUrl ? "Pay online button" : "no pay link (QuickBooks email only)") : "test Pay now button");
       })
       .catch((e) => {
         logEvent("page didn't load", e instanceof Error ? e.message : String(e));
@@ -63,6 +64,8 @@ export default function PayForm({ token }: { token: string }) {
   }
   if (loadErr) return <PublicPage title="Link not found">{loadErr}</PublicPage>;
   if (!info) return <PublicPage><p className="text-center text-sm text-ink-3">Loading…</p></PublicPage>;
+
+  if (info.nothingDue) return <PublicPage title="Nothing to pay">{PAY_NOTHING_DUE}</PublicPage>;
 
   if (done) {
     return (

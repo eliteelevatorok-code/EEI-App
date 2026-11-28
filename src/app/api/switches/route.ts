@@ -1,13 +1,19 @@
 import { FIRST_ROW, NoSuchRow, requireElevatorRow, writeRow } from "@/lib/sheet";
-import { isMasterOn, readSwitches, setMaster, setElevatorSwitch } from "@/lib/switches";
+import { automationSilentSince, masterFrom, readSwitches, setMaster, setElevatorSwitch } from "@/lib/switches";
+import { readConfig } from "@/lib/config";
 
 export const runtime = "nodejs";
 
 // GET /api/switches → the master switch and every elevator's switch.
-// GET /api/switches?only=master → just { master } (one small read — for Settings).
+// GET /api/switches?only=master → { master, silentSince } (one small read). silentSince:
+// when the automation last checked in, if that's over 3 hours ago while it's
+// supposed to be running — the screens say so (nothing else can).
 export async function GET(req: Request) {
   try {
-    if (new URL(req.url).searchParams.get("only") === "master") return Response.json({ master: await isMasterOn() });
+    if (new URL(req.url).searchParams.get("only") === "master") {
+      const cfg = await readConfig();
+      return Response.json({ master: masterFrom(cfg), silentSince: automationSilentSince(cfg) });
+    }
     return Response.json(await readSwitches());
   } catch (err) {
     return Response.json({ error: err instanceof Error ? err.message : "Read failed" }, { status: 502 });

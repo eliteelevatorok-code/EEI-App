@@ -1,7 +1,7 @@
 import { type Account, type Elevator } from "@/lib/data";
 import { isAmerican } from "@/lib/records";
 import { Glass, List, Screen, SectionLabel, Title, TodayIcon } from "@/components/ui";
-import { RosterStatus, UnitRow, daysUntil, dueMissing, emailMissing, hasSheetPrice, humanDate, stage } from "./shared";
+import { AutomationSilent, RosterStatus, UnitRow, useAutomationStatus, daysUntil, dueMissing, emailMissing, hasSheetPrice, humanDate, stage } from "./shared";
 
 // The Today tab, plus the elevator row every list uses.
 
@@ -10,6 +10,7 @@ export function TodayTab({ accounts, error, onPick }: { accounts: Account[] | nu
   const hour = new Date().getHours();
   const hello = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const today = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  const { silentSince } = useAutomationStatus();
   if (!accounts) {
     return (
       <Screen bottomSpace>
@@ -23,6 +24,7 @@ export function TodayTab({ accounts, error, onPick }: { accounts: Account[] | nu
   return (
     <Screen bottomSpace>
       <Title eyebrow={today}>{hello}</Title>
+      <AutomationSilent since={silentSince} />
 
       {needs.length + overdue.length === 0 && (
         <Glass pad className="mt-6 text-center">
@@ -30,7 +32,9 @@ export function TodayTab({ accounts, error, onPick }: { accounts: Account[] | nu
             <TodayIcon />
           </div>
           <p className="mt-3 font-semibold">All clear</p>
-          <p className="mt-1 text-sm text-ink-2">Nothing needs you right now. The automation is handling the rest.</p>
+          <p className="mt-1 text-sm text-ink-2">
+            {silentSince ? "Nothing needs you right now — but see the warning above." : "Nothing needs you right now. The automation is handling the rest."}
+          </p>
         </Glass>
       )}
 

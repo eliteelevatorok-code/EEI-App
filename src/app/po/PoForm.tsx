@@ -136,7 +136,7 @@ export default function PoForm({ token }: { token: string }) {
           <input ref={poRef} className="input" value={po} onChange={(e) => setPo(e.target.value)} placeholder="e.g. 4500123987" autoComplete="off" enterKeyHint="send" />
         </Field>
         <Field label="Attach the PO (optional, up to 4 MB)">
-          <input ref={fileRef} type="file" onChange={() => logEvent("file picked", fileRef.current?.files?.[0]?.name ?? "")} className="input text-sm file:mr-3 file:rounded-full file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:font-semibold file:text-accent-ink" />
+          <input ref={fileRef} type="file" accept=".pdf,.jpg,.jpeg,.png,.heic,.heif,.webp,.gif,.tif,.tiff,.doc,.docx,.xls,.xlsx,application/pdf,image/*" onChange={() => logEvent("file picked", fileRef.current?.files?.[0]?.name ?? "")} className="input text-sm file:mr-3 file:rounded-full file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:font-semibold file:text-accent-ink" />
         </Field>
         {submitErr ? (
           <div className="mt-4" role="alert">
