@@ -4,7 +4,6 @@ import { LayoutError } from "@/lib/layout";
 import { sendProblemAlert } from "@/lib/push";
 import { noteCheck } from "@/lib/heartbeat";
 import { masterState } from "@/lib/switches";
-import { sendProblemAlert } from "@/lib/push";
 import { rejectUnlessScheduler } from "@/lib/schedulerKey";
 import { fillMissingTokens } from "@/lib/sheet";
 import { fastTrackDue, isNormalCheck } from "@/lib/tick";
