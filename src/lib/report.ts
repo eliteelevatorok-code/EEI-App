@@ -1,6 +1,7 @@
 import { driveFile } from "@/lib/google";
 import { reportDateFromName } from "@/lib/reportName";
 import { cell } from "@/lib/sheet";
+import { parseMdy } from "@/lib/dates";
 
 // The finished inspection report for an elevator's CURRENT visit.
 //
@@ -14,11 +15,11 @@ import { cell } from "@/lib/sheet";
 // report is never sent for this year's visit. Null = no finished report.
 export async function finishedReport(row: string[], withBytes = false) {
   const link = cell(row, "reportFile");
-  const trip = cell(row, "tripDay").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  const trip = parseMdy(cell(row, "tripDay"));
   if (!link || !trip) return null;
   const file = await driveFile(link, withBytes);
   const named = file ? reportDateFromName(file.name) : null;
   if (!file || !named) return null;
-  const sameDay = named.month === +trip[1] && named.day === +trip[2] && named.year === +trip[3];
+  const sameDay = named.month === trip.mo && named.day === trip.d && named.year === trip.y;
   return sameDay ? file : null;
 }

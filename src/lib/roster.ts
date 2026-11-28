@@ -6,6 +6,7 @@ import { FAST_ORDER } from "@/lib/fasttrack";
 import { safetyAnswer } from "@/lib/records";
 import { TECH, type BasicKey, type TechKey } from "@/lib/tech";
 import { isRowPaused } from "@/lib/switches";
+import { parseDate, toMonthYear } from "@/lib/dates";
 
 // Reading elevators off the dashboard for the phone app, and the few writes the
 // app makes when an elevator is added or a report is finished.
@@ -40,10 +41,8 @@ const carriedFrom = (r: string[]): Field[] => TECH.map((t) => ({ label: t.label,
 
 // "9/12/2026" or "2026-09-12" → "09/2026" (the state form's test-date format).
 function monthYear(s: string): string {
-  const m = s.match(/^(\d{1,2})\/\d{1,2}\/(\d{4})$/) ?? s.match(/^(\d{4})-(\d{1,2})-\d{1,2}$/);
-  if (!m) return "";
-  const [month, year] = s.includes("/") ? [m[1], m[2]] : [m[2], m[1]];
-  return `${month.padStart(2, "0")}/${year}`;
+  const p = parseDate(s);
+  return p ? toMonthYear(p) : "";
 }
 
 // The dashboard's Cycle cell ("1 yr", "2", "Res" …) → "1" | "2" | "3" | "Res".

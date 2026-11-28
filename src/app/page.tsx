@@ -37,7 +37,8 @@ import {
   type FastStepKey,
   type FastTimes,
 } from "@/lib/fasttrack";
-import { APRIL, WHERE_TO_FIND, checkSafetyDate, isAmerican, isoToday, toIsoDate } from "@/lib/records";
+import { isoToday, parseDate } from "@/lib/dates";
+import { APRIL, WHERE_TO_FIND, checkSafetyDate, isAmerican, toIsoDate } from "@/lib/records";
 import { formLines } from "@/lib/formLines";
 import { monthYearProblem, noCertificate, noDueDate, typeMonthYear } from "@/lib/reportRules";
 import { AssistantButton } from "@/components/Assistant";
@@ -148,11 +149,8 @@ function RosterStatus({ error }: { error: string }) {
 
 // Parse a m/d/yyyy (or yyyy-mm-dd) due date to a Date for sorting/coloring.
 function parseDue(s: string): Date | null {
-  let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (m) return new Date(+m[3], +m[1] - 1, +m[2]);
-  m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-  if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
-  return null;
+  const p = parseDate(s);
+  return p ? new Date(p.y, p.mo - 1, p.d) : null;
 }
 // Days from today until a due date (negative = overdue). null if unparseable.
 function daysUntil(s: string): number | null {

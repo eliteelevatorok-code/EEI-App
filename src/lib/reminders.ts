@@ -1,4 +1,5 @@
 import { readConfig, writeConfig } from "@/lib/config";
+import { dayNum, isRealDay, parseMdy } from "@/lib/dates";
 
 // Robert's own reminders ("remind me tomorrow to call Edmond"), set through the
 // assistant. Kept in the Config tab (row "reminders") as a short list. The hourly
@@ -54,11 +55,9 @@ async function save(list: Reminder[]): Promise<void> {
 
 // "10/1/2026" → 20261001, only for a real calendar date (0 otherwise).
 export function dayOf(date: string): number {
-  const m = String(date).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (!m) return 0;
-  const d = new Date(Date.UTC(+m[3], +m[1] - 1, +m[2]));
-  if (d.getUTCFullYear() !== +m[3] || d.getUTCMonth() !== +m[1] - 1 || d.getUTCDate() !== +m[2]) return 0;
-  return +m[3] * 10000 + +m[1] * 100 + +m[2];
+  const p = parseMdy(String(date).trim());
+  // (Years before 100 never counted: JavaScript reads them as 19xx.)
+  return p && p.y >= 100 && isRealDay(p) ? dayNum(p) : 0;
 }
 
 export async function addReminder(input: { date: string; hour?: number; text: string; okla?: string }): Promise<Reminder> {

@@ -1,3 +1,5 @@
+import { isoToday, parseMdy, toIso } from "@/lib/dates";
+
 // The "records" step before an inspection: has the elevator had a passing
 // safety test in the last 12 months, and on what date?
 //
@@ -27,8 +29,6 @@ export function safetyAnswer(raw?: string): SafetyAnswer {
 export const WHERE_TO_FIND =
   "Your elevator maintenance company can tell you, or it's on the yellow form in the maintenance log kept in the elevator machine room.";
 
-// Today in Oklahoma as "2026-09-30" (what a date picker uses).
-export const isoToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 
 // Check the date given for a PASSING safety test: a real date, not in the
 // future, and within the last 12 months (older means the answer is really "No").
@@ -49,7 +49,7 @@ export function checkSafetyDate(s?: string): string {
 // "8/4/2026" → "2026-08-04" (what a date picker needs); already-ISO dates pass through.
 export function toIsoDate(s?: string): string {
   const v = (s ?? "").trim();
-  const m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (m) return `${m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+  const p = parseMdy(v);
+  if (p) return toIso(p);
   return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "";
 }

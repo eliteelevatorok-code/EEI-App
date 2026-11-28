@@ -1,3 +1,5 @@
+import { parseMdy, yyyy } from "@/lib/dates";
+
 // How finished inspection reports are named in Google Drive (Robert's format):
 //
 //   "Lawton City: Oct 9, 2026 (TV Civic center).pdf"
@@ -17,8 +19,8 @@ const clean = (s: string, max: number) =>
 
 // dateText is M/D/YYYY (the app's date format).
 export function reportFileName(account: string, dateText: string, building: string, okla: string): string {
-  const m = dateText.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  const date = m ? `${MONTHS[+m[1] - 1]} ${+m[2]}, ${m[3]}` : clean(dateText, 20);
+  const p = parseMdy(dateText);
+  const date = p ? `${MONTHS[p.mo - 1]} ${p.d}, ${yyyy(p.y)}` : clean(dateText, 20);
   const company = clean(account, 80) || "No company";
   const elevator = clean(building, 80) || `OK# ${clean(okla, 30) || "unknown"}`;
   return `${company}: ${date} (${elevator}).pdf`;

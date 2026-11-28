@@ -6,6 +6,7 @@ import { computePrice } from "@/lib/pricing";
 import { TECH } from "@/lib/tech";
 import { addReminder, cancelReminder, readReminders, whenText } from "@/lib/reminders";
 import { contactHref } from "@/lib/assistant/contact";
+import { daysBetween, isRealDay, okToday, parseMdy } from "@/lib/dates";
 
 // What the in-app assistant can do. Each tool is described to Claude (name,
 // description, input shape) and has a function here that actually does it.
@@ -236,10 +237,8 @@ function named(cells: string[], cols: Col[]): Json {
 
 // Days from today (Oklahoma time — the server runs on UTC) until a M/D/YYYY date.
 const days = (due: string) => {
-  const m = due.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/) ?? null;
-  if (!m) return null;
-  const [ty, tm, td] = new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" }).split("-").map(Number);
-  return Math.round((Date.UTC(+m[3], +m[1] - 1, +m[2]) - Date.UTC(ty, tm - 1, td)) / 86400000);
+  const p = parseMdy(due);
+  return p ? daysBetween(okToday(), p) : null;
 };
 const priceNum = (p: string) => Number(p.replace(/[^0-9.]/g, "")) || 0;
 
@@ -389,10 +388,8 @@ async function manyItems(input: Json) {
 
 // "10/6/2026" is a real calendar date (not "13/45/2026").
 function realDate(s: string): boolean {
-  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (!m) return false;
-  const d = new Date(Date.UTC(+m[3], +m[1] - 1, +m[2]));
-  return d.getUTCMonth() === +m[1] - 1 && d.getUTCDate() === +m[2];
+  const p = parseMdy(s);
+  return !!p && isRealDay(p);
 }
 
 // Only known, editable fields; values as short strings.

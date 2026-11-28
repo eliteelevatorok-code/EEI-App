@@ -13,7 +13,8 @@ vi.mock("@/lib/records", () => ({ safetyAnswer: vi.fn() }));
 vi.mock("@/lib/reminders", () => ({ dueReminders: vi.fn(), readReminders: vi.fn() }));
 vi.mock("@/lib/payments", () => ({ readUnpaid: vi.fn() }));
 
-import { readSent, saveSent, sendProblemAlert, todayNum } from "@/lib/push";
+import { todayNum } from "@/lib/dates";
+import { readSent, saveSent, sendProblemAlert } from "@/lib/push";
 
 const CFG = (extra: [string, string][] = []) =>
   new Map<string, string>([["vapidPublic", "pub"], ["vapidPrivate", "priv"], ["pushRunSecret", "s"], ...extra]);
