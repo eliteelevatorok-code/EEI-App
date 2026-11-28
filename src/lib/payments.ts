@@ -21,12 +21,21 @@ export type Payment = { paidOn: string; okla: string; building: string; account:
 const okDate = () => new Date().toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "numeric", day: "numeric", year: "numeric" });
 const amountOf = (s: string) => Number(String(s).replace(/[^0-9.]/g, "")) || 0;
 
+// The same bill: same elevator and same invoice # — or, when there's no invoice
+// #, the same trip day. Used so nothing is ever logged or carried over twice.
+type BillKey = { okla: string; invoice: string; tripDay: string };
+const sameBill = (a: BillKey, b: BillKey) => a.okla === b.okla && (b.invoice ? a.invoice === b.invoice : a.tripDay === b.tripDay);
+
 export async function readPayments(): Promise<Payment[]> {
   const rows = await readRange(`${PAYMENTS_TAB}!A2:H`);
   return rows
     .filter((r) => r[1])
     .map((r) => ({ paidOn: r[0] ?? "", okla: r[1] ?? "", building: r[2] ?? "", account: r[3] ?? "", amount: amountOf(r[4] ?? ""), invoice: r[5] ?? "", tripDay: r[6] ?? "" }));
 }
+
+// Add one line (A–H) to the Payments tab.
+const appendPayment = (p: Payment) =>
+  appendRow(`${PAYMENTS_TAB}!A:H`, [p.paidOn, p.okla, p.building, p.account, String(p.amount), p.invoice, p.tripDay, new Date().toISOString()]);
 
 // Log row N's payment if it's marked Paid and not logged yet — or, if its bill
 // is out but unpaid, carry the bill over to the Unpaid bills tab (below).
@@ -46,9 +55,8 @@ export async function logPayment(row: number): Promise<{ logged: boolean; carrie
     invoice: cell(r, "invoiceId"),
     tripDay: cell(r, "tripDay"),
   };
-  const seen = (await readPayments()).some((x) => x.okla === p.okla && (p.invoice ? x.invoice === p.invoice : x.tripDay === p.tripDay));
-  if (seen) return { logged: false, skipped: "already logged" };
-  await appendRow(`${PAYMENTS_TAB}!A:H`, [p.paidOn, p.okla, p.building, p.account, String(p.amount), p.invoice, p.tripDay, new Date().toISOString()]);
+  if ((await readPayments()).some((x) => sameBill(x, p))) return { logged: false, skipped: "already logged" };
+  await appendPayment(p);
   return { logged: true };
 }
 
@@ -78,8 +86,7 @@ export async function readUnpaid(): Promise<UnpaidBill[]> {
 
 async function carryOver(r: string[]): Promise<boolean> {
   const b = { okla: cell(r, "okla"), invoice: cell(r, "invoiceId"), tripDay: cell(r, "tripDay") };
-  const seen = (await readUnpaid()).some((x) => x.okla === b.okla && (b.invoice ? x.invoice === b.invoice : x.tripDay === b.tripDay));
-  if (!seen) {
+  if (!(await readUnpaid()).some((x) => sameBill(x, b))) {
     await appendRow(`'${UNPAID_TAB}'!A:I`, [
       cell(r, "invoiceDate"), b.okla, cell(r, "building"), cell(r, "account"), String(amountOf(cell(r, "price"))), b.invoice, b.tripDay, new Date().toISOString(), "",
     ]);
@@ -96,8 +103,7 @@ export async function reconcileUnpaid(): Promise<number> {
     if ((await getInvoiceBalance(b.invoice)) !== 0) continue;
     const on = okDate();
     await writeCells([[`'${UNPAID_TAB}'!I${b.line}`, on]]);
-    const seen = (await readPayments()).some((x) => x.okla === b.okla && x.invoice === b.invoice);
-    if (!seen) await appendRow(`${PAYMENTS_TAB}!A:H`, [on, b.okla, b.building, b.account, String(b.amount), b.invoice, b.tripDay, new Date().toISOString()]);
+    if (!(await readPayments()).some((x) => sameBill(x, b))) await appendPayment({ ...b, paidOn: on });
     paid++;
   }
   return paid;
