@@ -140,7 +140,15 @@ function google(method, url, body) {
         save(state);
         return json(200, { totalUpdatedCells: data.data.length });
       }
-      let mm = rest.match(/^\/values\/(.+):append$/);
+      let mm = rest.match(/^\/values\/(.+):clear$/);
+      if (mm && method === "POST") {
+        const { tab } = parseA1(mm[1]);
+        state.sheets[tab] = [];
+        save(state);
+        out("sheet-clear", { range: mm[1] });
+        return json(200, {});
+      }
+      mm = rest.match(/^\/values\/(.+):append$/);
       if (mm && method === "POST") {
         const { tab, c1 } = parseA1(mm[1]);
         const t = tabOf(state, tab);
@@ -190,7 +198,10 @@ function google(method, url, body) {
     if (u.pathname.startsWith("/upload/drive/v3/files") && method === "POST") {
       const text = body.toString("latin1");
       const meta = JSON.parse(text.match(/\r\n\r\n(\{.*?\})\r\n--/s)[1]);
-      const start = text.indexOf("\r\n\r\n", text.indexOf("Content-Type: " + meta.mimeType)) + 4;
+      // The file's own part comes after the metadata part (which is JSON too — so
+      // look for its Content-Type only after the metadata).
+      const afterMeta = text.indexOf("\r\n--", text.indexOf(JSON.stringify(meta).slice(0, 20)));
+      const start = text.indexOf("\r\n\r\n", text.indexOf("Content-Type: " + meta.mimeType, afterMeta)) + 4;
       const end = text.lastIndexOf("\r\n--");
       const bytes = body.subarray(start, end);
       const id = "rigfile" + crypto.randomBytes(5).toString("hex");
