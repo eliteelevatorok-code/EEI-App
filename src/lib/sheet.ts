@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { FastStepKey } from "@/lib/fasttrack";
 import { readRange, writeCells } from "@/lib/google";
+import { letter } from "@/lib/layout";
 
 // The dashboard's Elevators tab — the ONE place that knows which column holds
 // what. Row 1 is the header row; elevators start on row 2. Everything else in the
@@ -9,7 +10,8 @@ import { readRange, writeCells } from "@/lib/google";
 //
 // Numbers are 0-based positions (A = 0, B = 1 … Z = 25, AA = 26 …), which is how
 // a row comes back from the Sheets API. The Make automation also refers to
-// columns by these same numbers (e.g. {{100.`29`}} = Paid).
+// columns by these same numbers (e.g. {{100.`29`}} = Paid). Each position's
+// header name is in src/lib/layout.ts, which stops everything if a column moves.
 export const TAB = "Elevators";
 export const FIRST_ROW = 2;
 
@@ -67,12 +69,7 @@ export const FAST_COL: Record<FastStepKey, Col> = {
   "heads-up": "ftHeadsUp", quote: "ftQuote", safety: "ftSafety", scheduling: "ftScheduling", access: "ftAccess",
 };
 
-// 0 → "A", 25 → "Z", 26 → "AA", …
-export function letter(i: number): string {
-  let s = "";
-  for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
-  return s;
-}
+export { letter };
 const LAST = letter(COL.bookingNudge); // read this far to get every column the app uses
 
 // One trimmed cell from a row that was read from the sheet.

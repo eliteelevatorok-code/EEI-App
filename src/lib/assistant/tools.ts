@@ -7,6 +7,8 @@ import { TECH } from "@/lib/tech";
 import { addReminder, cancelReminder, readReminders, whenText } from "@/lib/reminders";
 import { contactHref } from "@/lib/assistant/contact";
 import { daysBetween, isRealDay, okToday, parseMdy } from "@/lib/dates";
+import { moneyOr0 } from "@/lib/money";
+import { fieldProblem, firstProblem } from "@/lib/fields";
 
 // What the in-app assistant can do. Each tool is described to Claude (name,
 // description, input shape) and has a function here that actually does it.
@@ -240,7 +242,7 @@ const days = (due: string) => {
   const p = parseMdy(due);
   return p ? daysBetween(okToday(), p) : null;
 };
-const priceNum = (p: string) => Number(p.replace(/[^0-9.]/g, "")) || 0;
+const priceNum = moneyOr0; // strict reader, see src/lib/money.ts
 
 /* ---- running a tool ------------------------------------------------------------ */
 
@@ -344,6 +346,8 @@ export async function runTool(name: string, input: Json): Promise<unknown> {
       const clean = {} as NewElevatorInput;
       for (const k of keys) clean[k] = String(f[k] ?? "").slice(0, 200).trim();
       if (!clean.okla || !clean.building || !clean.account) throw new Error("OK #, building and account are required");
+      const problem = firstProblem(clean as Record<string, string>);
+      if (problem) throw new Error(problem);
       if (await findRow(clean.okla)) throw new Error(`OK # ${clean.okla} is already on the dashboard`);
       return { ok: true, row: await appendElevator(clean) };
     }
@@ -409,6 +413,8 @@ function cleanChanges(raw: unknown): Partial<Record<Col, string>> {
     if (value && (["tripDay", "due", "safetyTestDate", "invoiceDate"] as string[]).includes(k) && !realDate(value)) {
       throw new Error(`"${value}" isn't a real date — use M/D/YYYY`);
     }
+    const problem = fieldProblem(k, value); // same rules as the New elevator form (src/lib/fields.ts)
+    if (problem) throw new Error(problem);
     out[k as Col] = value;
   }
   if (!Object.keys(out).length) throw new Error("No changes given");
