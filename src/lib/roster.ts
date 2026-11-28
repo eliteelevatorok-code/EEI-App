@@ -1,12 +1,12 @@
-import { randomBytes } from "node:crypto";
 import type { Account, Elevator, Field, LifecycleStage } from "@/lib/data";
 import { appendRow } from "@/lib/google";
-import { COL, FAST_COL, FIRST_ROW, TAB, cell, letter, readRows, writeRow, type Col } from "@/lib/sheet";
+import { COL, FAST_COL, FIRST_ROW, TAB, cell, letter, newLinkToken, readRows, writeRow, type Col } from "@/lib/sheet";
 import { FAST_ORDER } from "@/lib/fasttrack";
 import { safetyAnswer } from "@/lib/records";
 import { TECH, type BasicKey, type TechKey } from "@/lib/tech";
 import { isRowPaused } from "@/lib/switches";
 import { parseDate, toMonthYear } from "@/lib/dates";
+import { sameOkla } from "@/lib/fields";
 
 // Reading elevators off the dashboard for the phone app, and the few writes the
 // app makes when an elevator is added or a report is finished.
@@ -114,7 +114,8 @@ export async function loadRoster(): Promise<Account[]> {
 
 // The sheet row for an OK #, or null if it isn't on the dashboard.
 export async function findRowByOkla(okla: string): Promise<number | null> {
-  const i = (await readRows()).findIndex((r) => cell(r, "okla") === okla.trim());
+  // "0990001" finds 990001 too, so a leading zero can't create a second row for one elevator.
+  const i = (await readRows()).findIndex((r) => sameOkla(cell(r, "okla"), okla));
   return i === -1 ? null : FIRST_ROW + i;
 }
 
@@ -137,7 +138,7 @@ export async function appendElevator(f: NewElevatorInput): Promise<number | null
     f.price, f.moneyPath, f.due,
   ]);
   if (row) {
-    const extra: Partial<Record<Col, string>> = { token: randomBytes(16).toString("hex") };
+    const extra: Partial<Record<Col, string>> = { token: newLinkToken() };
     for (const t of TECH) if (f[t.key]) extra[t.key] = f[t.key];
     try {
       await writeRow(row, extra);

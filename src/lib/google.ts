@@ -3,6 +3,7 @@ import { GoogleAuth, OAuth2Client } from "google-auth-library";
 import { readFileSync } from "node:fs";
 import { readConfig } from "@/lib/config";
 import { LIMIT, withTimeLimit } from "@/lib/timeLimit";
+import { ELEVATOR_HEADERS, LayoutError, layoutProblems, letter } from "@/lib/layout";
 
 // The app's Google robot login. Locally it reads the key file in .secrets/;
 // on Vercel it reads the same JSON from an env var (no file on the server).
@@ -113,14 +114,33 @@ export function safeCell(v: string): string {
   return "'" + s;
 }
 
+// Column-layout guard for the Elevators tab (see src/lib/layout.ts). Checked at
+// most once a minute per server; a moved layout throws LayoutError before any
+// read or write of that tab. Reading the header itself never trips it.
+const LAYOUT_TTL = 60_000;
+let layoutSeen: { at: number; problems: string[] } | null = null;
+export async function elevatorLayoutProblems(fresh = false): Promise<string[]> {
+  if (!fresh && layoutSeen && Date.now() - layoutSeen.at < LAYOUT_TTL) return layoutSeen.problems;
+  const res = await sheets<{ values?: string[][] }>({ url: `${SHEET_URL}/values/${encodeURIComponent(`Elevators!A1:${letter(ELEVATOR_HEADERS.length - 1)}1`)}` });
+  layoutSeen = { at: Date.now(), problems: layoutProblems(res.values?.[0] ?? []) };
+  return layoutSeen.problems;
+}
+async function guard(...ranges: string[]): Promise<void> {
+  if (!ranges.some((r) => /^'?Elevators'?!/.test(r))) return;
+  const problems = await elevatorLayoutProblems();
+  if (problems.length) throw new LayoutError(problems);
+}
+
 // Read a range; returns rows of string cells.
 export async function readRange(range: string): Promise<string[][]> {
+  await guard(range);
   const res = await sheets<{ values?: string[][] }>({ url: `${SHEET_URL}/values/${encodeURIComponent(range)}` });
   return res.values ?? [];
 }
 
 // Overwrite a single cell (e.g. "Elevators!Y5") with a value.
 export async function writeCell(a1: string, value: string): Promise<void> {
+  await guard(a1);
   await sheets({
     url: `${SHEET_URL}/values/${encodeURIComponent(a1)}?valueInputOption=USER_ENTERED`,
     method: "PUT",
@@ -134,6 +154,7 @@ export async function writeCell(a1: string, value: string): Promise<void> {
 // e.g. a fast-track time, which the automation must read back as written.
 export async function writeCells(cells: [a1: string, value: string][], raw = false): Promise<void> {
   if (!cells.length) return;
+  await guard(...cells.map(([a1]) => a1));
   await sheets({
     url: `${SHEET_URL}/values:batchUpdate`,
     method: "POST",
@@ -144,6 +165,7 @@ export async function writeCells(cells: [a1: string, value: string][], raw = fal
 // Append a row to the end of a table (e.g. "Elevators!A:R"); returns the sheet
 // row number it landed on (parsed from the API's updatedRange), or null.
 export async function appendRow(range: string, values: string[]): Promise<number | null> {
+  await guard(range);
   const res = await sheets<{ updates?: { updatedRange?: string } }>({
     url: `${SHEET_URL}/values/${encodeURIComponent(range)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
     method: "POST",

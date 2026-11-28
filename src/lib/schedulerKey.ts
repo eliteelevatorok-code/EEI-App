@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { getPushConfig } from "@/lib/push";
 
 // The Make automation calls a few public endpoints on its schedule
@@ -10,6 +11,10 @@ import { getPushConfig } from "@/lib/push";
 export async function rejectUnlessScheduler(req: Request): Promise<Response | null> {
   const key = req.headers.get("x-scheduler-key") ?? "";
   const { runSecret } = await getPushConfig();
-  if (!runSecret || key !== runSecret) return Response.json({ error: "forbidden" }, { status: 403 });
+  if (!runSecret || !sameSecret(key, runSecret)) return Response.json({ error: "forbidden" }, { status: 403 });
   return null;
 }
+
+// Compare in constant time (hash both, so different lengths don't leak either).
+const digest = (s: string) => createHash("sha256").update(s).digest();
+export const sameSecret = (a: string, b: string) => timingSafeEqual(digest(a), digest(b));

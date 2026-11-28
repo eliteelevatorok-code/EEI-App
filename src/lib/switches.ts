@@ -4,8 +4,9 @@ import { FIRST_ROW, cell, readRows, writeRow } from "@/lib/sheet";
 // The on/off switches.
 //   Master switch — Config tab, row labelled "masterSwitch". Off halts everything.
 //   Per-elevator  — the Elevators "Active" column. Off pauses just that elevator.
-// Only the word "Off" pauses; anything else (including blank) counts as on, so a
-// row can never be paused by accident. Checked by the Make automation (via
+// Per elevator, only the word "Off" pauses; anything else (including blank)
+// counts as on, so a row can never be paused by accident. The MASTER switch is
+// stricter — see masterState below. Checked by the Make automation (via
 // /api/switches/master and each route's filter), the billing steps in
 // src/lib/invoice.ts, and the phone alerts in src/lib/push.ts.
 
@@ -18,8 +19,26 @@ export const isRowPaused = (row: string[]) => isOff(cell(row, "active"));
 // Config row: when a scheduled check last got through (see heartbeat.ts).
 export const LAST_CHECK = "lastCheck";
 
-// The master switch from an already-read Config map. (Missing = on.)
-export const masterFrom = (cfg: Map<string, string>) => !isOff(cfg.get(MASTER_LABEL));
+// The master switch from an already-read Config map.
+// BEHAVIOR CHANGE (stress test M1, 2026-11-28): it used to be "anything but Off
+// is on", so a hand-typed "of", "Paused", "No" or a blanked cell kept every
+// automatic email going. Now:
+//   On / Yes / True / Running            → on
+//   Off / No / False / Paused / Stop(ped) → off
+//   anything else typed in the cell       → OFF (fail closed) — /api/switches/master
+//                                           alerts once a day so it gets fixed
+//   no masterSwitch row at all           → on (as before: a fresh dashboard runs)
+const ON_WORDS = ["on", "yes", "true", "running"];
+const OFF_WORDS = ["off", "no", "false", "paused", "pause", "stop", "stopped"];
+export function masterState(cfg: Map<string, string>): { on: boolean; unreadable?: string } {
+  if (!cfg.has(MASTER_LABEL)) return { on: true };
+  const raw = cfg.get(MASTER_LABEL) ?? "";
+  const v = raw.trim().toLowerCase();
+  if (ON_WORDS.includes(v)) return { on: true };
+  if (OFF_WORDS.includes(v)) return { on: false };
+  return { on: false, unreadable: raw };
+}
+export const masterFrom = (cfg: Map<string, string>) => masterState(cfg).on;
 
 // Just the master switch — one small read of the Config tab. (Missing = on.)
 export async function isMasterOn(): Promise<boolean> {

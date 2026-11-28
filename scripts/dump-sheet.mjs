@@ -4,7 +4,7 @@
 
 import { GoogleAuth } from "google-auth-library";
 
-const SHEET_ID = "1HlV3pkQc0sdwghuzlcMRgC0WAkR-pSBOLDM8xjVP4Ss";
+const SHEET_ID = process.env.NEXT_PUBLIC_DASHBOARD_SHEET_ID?.trim() || "1HlV3pkQc0sdwghuzlcMRgC0WAkR-pSBOLDM8xjVP4Ss"; // same rule as src/lib/dashboard.ts
 const auth = new GoogleAuth({
   keyFile: ".secrets/service-account.json",
   scopes: ["https://www.googleapis.com/auth/spreadsheets"],
