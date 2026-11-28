@@ -48,8 +48,7 @@ async function handle(req: Request) {
   let calendly: Awaited<ReturnType<typeof syncBookings>> | { error: string } | null = null;
   if (!dry && (await isMasterOn())) {
     try {
-      calendly = await syncBookings();
-      for (const b of calendly.cancelled) await sendAlert(`Customer cancelled: ${b}`, "", "/?tab=today", `eei-cancel-${Date.now()}`);
+      calendly = await syncBookings(); // alerts cancellations and unplaced bookings itself
     } catch (err) {
       calendly = { error: err instanceof Error ? err.message : String(err) };
     }
