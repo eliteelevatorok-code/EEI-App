@@ -15,9 +15,15 @@ const isOff = (v: string | undefined) => (v ?? "").trim().toLowerCase() === "off
 // Is this Elevators row (already read from the sheet) switched off?
 export const isRowPaused = (row: string[]) => isOff(cell(row, "active"));
 
+// Config row: when a scheduled check last got through (see heartbeat.ts).
+export const LAST_CHECK = "lastCheck";
+
+// The master switch from an already-read Config map. (Missing = on.)
+export const masterFrom = (cfg: Map<string, string>) => !isOff(cfg.get(MASTER_LABEL));
+
 // Just the master switch — one small read of the Config tab. (Missing = on.)
 export async function isMasterOn(): Promise<boolean> {
-  return !isOff((await readConfig()).get(MASTER_LABEL));
+  return masterFrom(await readConfig());
 }
 
 export type SwitchState = {
@@ -39,6 +45,9 @@ export async function readSwitches(): Promise<SwitchState> {
 // Flip the master switch.
 export async function setMaster(on: boolean): Promise<void> {
   await writeConfig(MASTER_LABEL, on ? "On" : "Off");
+  // Coming back on after a pause: start the missed-checks clock fresh, so the
+  // pause itself isn't reported as an outage (heartbeat.ts).
+  if (on) await writeConfig(LAST_CHECK, new Date().toISOString());
 }
 
 // Flip one elevator's switch.

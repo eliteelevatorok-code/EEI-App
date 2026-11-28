@@ -1,9 +1,13 @@
-import { isMasterOn } from "@/lib/switches";
+import { readConfig } from "@/lib/config";
+import { noteCheck } from "@/lib/heartbeat";
+import { masterFrom } from "@/lib/switches";
 import { rejectUnlessScheduler } from "@/lib/schedulerKey";
 import { fillMissingTokens } from "@/lib/sheet";
 import { fastTrackDue, isNormalCheck } from "@/lib/tick";
 
 export const runtime = "nodejs";
+// Vercel ends the request at this point instead of letting it hang (Make waits 120s).
+export const maxDuration = 60;
 
 // Called by the Make "daily lifecycle" scenario (module #101) first thing on
 // every check (every 15 minutes). Every route only fires when this says "On" —
@@ -21,7 +25,11 @@ async function handle(req: Request) {
     console.error("[tokens] couldn't fill missing link tokens:", e);
     return 0;
   });
-  const master = (await isMasterOn()) ? "On" : "Off";
+  const cfg = await readConfig();
+  const master = masterFrom(cfg) ? "On" : "Off";
+  // Checks were missed (an outage)? One alert, now that they get through again.
+  // Never stops or delays the answer Make is waiting for beyond its time limits.
+  await noteCheck(cfg, master === "On").catch((e) => console.error("[heartbeat]", e));
   const normal = isNormalCheck();
   // Only look for a due fast track when this isn't already an hourly check.
   const fast = master === "On" && !normal ? await fastTrackDue().catch(() => false) : false;

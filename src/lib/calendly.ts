@@ -1,3 +1,4 @@
+import { LIMIT, timedFetch } from "@/lib/timeLimit";
 // Calendly — the booking page in the scheduling email. Robert kept Calendly
 // (it syncs with his Google Calendar); the app only talks to it to:
 //   • see new bookings (checked every hour — webhooks need a paid plan, the
@@ -30,12 +31,17 @@ export class CalendlyError extends Error {
 async function cal<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
   const token = process.env.CALENDLY_TOKEN?.trim();
   if (!token) throw new CalendlyError("Calendly isn't connected yet (CALENDLY_TOKEN is missing).", 0);
-  const res = await fetch(path.startsWith("http") ? path : BASE + path, {
-    method: init?.method ?? "GET",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: init?.body === undefined ? undefined : JSON.stringify(init.body),
-    cache: "no-store",
-  });
+  const res = await timedFetch(
+    path.startsWith("http") ? path : BASE + path,
+    {
+      method: init?.method ?? "GET",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: init?.body === undefined ? undefined : JSON.stringify(init.body),
+      cache: "no-store",
+    },
+    LIMIT.calendly,
+    "Calendly",
+  );
   const text = await res.text();
   if (!res.ok) {
     let msg = text.slice(0, 300);

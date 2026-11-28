@@ -1,4 +1,5 @@
 import { readConfig, writeConfig } from "@/lib/config";
+import { LIMIT, timedFetch } from "@/lib/timeLimit";
 import { appendRow } from "@/lib/google";
 import { seal, unseal } from "@/lib/secretBox";
 
@@ -42,7 +43,7 @@ export async function endpoints(real: boolean): Promise<Endpoints> {
   const hit = endpointCache[k];
   if (hit && hit.until > Date.now()) return hit.e;
   try {
-    const res = await fetch(DISCOVERY[k], { headers: { Accept: "application/json" } });
+    const res = await timedFetch(DISCOVERY[k], { headers: { Accept: "application/json" } }, LIMIT.quickbooks, "QuickBooks");
     const d = (await res.json()) as { authorization_endpoint?: string; token_endpoint?: string };
     if (res.ok && d.authorization_endpoint?.startsWith("https://") && d.token_endpoint?.startsWith("https://")) {
       const e = { authorize: d.authorization_endpoint, token: d.token_endpoint };
@@ -140,7 +141,7 @@ export async function qbStatus(): Promise<{ real: boolean; haveKeys: boolean; re
 export async function finishConnect(code: string, realmId: string, redirectUri: string, test = false): Promise<void> {
   const k = await connectKeys(test);
   if (!k.clientId || !k.clientSecret) throw new Error(`QuickBooks ${test ? "development" : "production"} keys are missing from Config`);
-  const res = await fetch((await endpoints(!test)).token, {
+  const res = await timedFetch((await endpoints(!test)).token, {
     method: "POST",
     headers: {
       Authorization: `Basic ${Buffer.from(`${k.clientId}:${k.clientSecret}`).toString("base64")}`,
@@ -148,7 +149,7 @@ export async function finishConnect(code: string, realmId: string, redirectUri: 
       Accept: "application/json",
     },
     body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: redirectUri }),
-  });
+  }, LIMIT.quickbooks, "QuickBooks");
   const tok = (await res.json()) as { refresh_token?: string; error?: string };
   if (!res.ok || !tok.refresh_token) throw new Error(`QuickBooks connect failed (${res.status}): ${tok.error ?? "unknown"}`);
   await writeConfig(test ? "sandboxRealmId" : "qbRealmId", seal(realmId));
@@ -190,7 +191,7 @@ async function refreshAccess(retried = false): Promise<Access> {
   }
   if (!cfg.clientId || !cfg.refreshToken) throw new Error("QuickBooks keys are missing from Config");
   const basic = Buffer.from(`${cfg.clientId}:${cfg.clientSecret}`).toString("base64");
-  const res = await fetch((await endpoints(cfg.real)).token, {
+  const res = await timedFetch((await endpoints(cfg.real)).token, {
     method: "POST",
     headers: {
       Authorization: `Basic ${basic}`,
@@ -198,7 +199,7 @@ async function refreshAccess(retried = false): Promise<Access> {
       Accept: "application/json",
     },
     body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: cfg.refreshToken }),
-  });
+  }, LIMIT.quickbooks, "QuickBooks");
   const tok = (await res.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; expires_in?: number; error?: string };
   if (!res.ok || !tok.access_token) {
     if (!retried && tok.error === "invalid_grant") {
@@ -234,7 +235,7 @@ async function qb<T>(path: string, init?: { method?: string; body?: unknown }, r
   const { token, realmId, base } = await getAccess();
   const sep = path.includes("?") ? "&" : "?";
   const url = `${base}/v3/company/${realmId}/${path}${sep}${MINOR}`;
-  const res = await fetch(url, {
+  const res = await timedFetch(url, {
     method: init?.method ?? "GET",
     headers: {
       Authorization: `Bearer ${token}`,
@@ -242,7 +243,7 @@ async function qb<T>(path: string, init?: { method?: string; body?: unknown }, r
       ...(init?.body ? { "Content-Type": "application/json" } : {}),
     },
     body: init?.body ? JSON.stringify(init.body) : undefined,
-  });
+  }, LIMIT.quickbooks, "QuickBooks");
   if (res.status === 401 && !retried) {
     accessCache = null;
     return qb<T>(path, init, true);

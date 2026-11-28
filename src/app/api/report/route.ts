@@ -4,6 +4,8 @@ import { cell, findByToken } from "@/lib/sheet";
 import { dispositionFor } from "@/lib/reportName";
 
 export const runtime = "nodejs";
+// Vercel ends the request at this point instead of letting it hang (Make waits 120s).
+export const maxDuration = 60;
 
 // Public, token-keyed: /api/report?t=<token> returns the elevator's FINISHED
 // inspection report (the filled PDF saved to Drive when the report was finished

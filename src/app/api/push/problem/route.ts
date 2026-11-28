@@ -2,6 +2,8 @@ import { sendProblemAlert } from "@/lib/push";
 import { rejectUnlessScheduler } from "@/lib/schedulerKey";
 
 export const runtime = "nodejs";
+// Vercel ends the request at this point instead of letting it hang (Make waits 120s).
+export const maxDuration = 60;
 
 // Called by the Make "daily lifecycle" automation when one step fails for one
 // elevator (a bad date, a bad email address, Google busy…). Make skips that

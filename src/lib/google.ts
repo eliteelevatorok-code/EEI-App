@@ -1,7 +1,8 @@
 import { DASHBOARD_ID } from "@/lib/dashboard";
 import { GoogleAuth, OAuth2Client } from "google-auth-library";
 import { readFileSync } from "node:fs";
-import { readConfig } from "@/lib/config"; // (config.ts imports this file too — fine, both only call each other inside functions)
+import { readConfig } from "@/lib/config";
+import { LIMIT, withTimeLimit } from "@/lib/timeLimit";
 
 // The app's Google robot login. Locally it reads the key file in .secrets/;
 // on Vercel it reads the same JSON from an env var (no file on the server).
@@ -55,11 +56,20 @@ async function driveOwner(): Promise<OAuth2Client> {
   return client;
 }
 
+// One Google API call (Sheets or Drive) with a hard time limit: Google's own
+// request timeout, plus an outer limit in case the sign-in step itself stalls.
+type GoogleClient = Pick<OAuth2Client, "request">;
+type GoogleRequest = Parameters<OAuth2Client["request"]>[0];
+function googleRequest<T>(client: GoogleClient, opts: GoogleRequest, ms: number, what: string) {
+  return withTimeLimit(client.request<T>({ ...opts, timeout: ms }), ms + 2_000, what);
+}
+
 // Is the Drive sign-in still good? (Google can revoke it, e.g. if the password
 // changes.) Asks Google for a fresh access pass; false if it refuses.
 export async function driveConnected(): Promise<boolean> {
   try {
-    return Boolean((await (await driveOwner()).getAccessToken()).token);
+    const client = await driveOwner();
+    return Boolean((await withTimeLimit(client.getAccessToken(), LIMIT.googleSignIn, "Google Drive sign-in")).token);
   } catch {
     return false;
   }
@@ -71,13 +81,15 @@ const SHEET_URL = `https://sheets.googleapis.com/v4/spreadsheets/${DASHBOARD_ID}
 // the limit is 60 reads a minute) or has a brief server hiccup (5xx), wait and
 // try again: 1s, then 2s, then 4s, plus a little randomness — the retry pattern
 // Google recommends. Any other error, or a 4th failure, is passed on.
+// Every attempt has a hard time limit (timeLimit.ts); one that runs out of time
+// is NOT retried — a slow Google fails fast and the next scheduled check retries.
 // `repeatable: false` (appends) retries only on 429, which means Google did
 // nothing — a 5xx might have half-succeeded, and repeating would add a duplicate row.
 async function sheets<T>(opts: { url: string; method?: string; data?: unknown }, repeatable = true): Promise<T> {
-  const client = await auth().getClient();
+  const client = await withTimeLimit(auth().getClient(), LIMIT.googleSignIn, "Google sign-in");
   for (let attempt = 0; ; attempt++) {
     try {
-      return (await client.request<T>(opts)).data;
+      return (await googleRequest<T>(client, opts, LIMIT.sheets, "Google Sheets")).data;
     } catch (err) {
       const status = (err as { response?: { status?: number } }).response?.status ?? 0;
       const retryable = status === 429 || (repeatable && status >= 500);
@@ -164,15 +176,15 @@ async function findOrCreateFolder(name: string, parentId: string): Promise<strin
   const client = await driveOwner();
   const safe = name.replace(/'/g, "\\'");
   const q = `mimeType='application/vnd.google-apps.folder' and trashed=false and '${parentId}' in parents and name='${safe}'`;
-  const found = await client.request<{ files: { id: string }[] }>({
+  const found = await googleRequest<{ files: { id: string }[] }>(client, {
     url: `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id)`,
-  });
+  }, LIMIT.drive, "Google Drive");
   if (found.data.files?.length) return found.data.files[0].id;
-  const created = await client.request<{ id: string }>({
+  const created = await googleRequest<{ id: string }>(client, {
     url: "https://www.googleapis.com/drive/v3/files?fields=id",
     method: "POST",
     data: { name, mimeType: "application/vnd.google-apps.folder", parents: [parentId] },
-  });
+  }, LIMIT.drive, "Google Drive");
   return created.data.id;
 }
 
@@ -187,17 +199,17 @@ export async function driveFile(
 ): Promise<{ name: string; bytes?: Uint8Array } | null> {
   const id = link.match(/\/d\/([\w-]+)/)?.[1];
   if (!id) return null;
-  const client = await auth().getClient();
+  const client = await withTimeLimit(auth().getClient(), LIMIT.googleSignIn, "Google sign-in");
   try {
-    const meta = await client.request<{ name: string; trashed?: boolean }>({
+    const meta = await googleRequest<{ name: string; trashed?: boolean }>(client, {
       url: `https://www.googleapis.com/drive/v3/files/${id}?fields=name,trashed`,
-    });
+    }, LIMIT.drive, "Google Drive");
     if (meta.data.trashed) return null;
     if (!withBytes) return { name: meta.data.name };
-    const file = await client.request<ArrayBuffer>({
+    const file = await googleRequest<ArrayBuffer>(client, {
       url: `https://www.googleapis.com/drive/v3/files/${id}?alt=media`,
       responseType: "arraybuffer",
-    });
+    }, LIMIT.drive, "Google Drive");
     return { name: meta.data.name, bytes: new Uint8Array(file.data) };
   } catch (err) {
     if ((err as { response?: { status?: number } }).response?.status === 404) return null;
@@ -220,11 +232,11 @@ export async function uploadFile(
   const head = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: ${mimeType}\r\n\r\n`;
   const tail = `\r\n--${boundary}--`;
   const body = Buffer.concat([Buffer.from(head, "utf8"), Buffer.from(bytes), Buffer.from(tail, "utf8")]);
-  const res = await client.request<{ id: string; webViewLink?: string }>({
+  const res = await googleRequest<{ id: string; webViewLink?: string }>(client, {
     url: "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink",
     method: "POST",
     headers: { "Content-Type": `multipart/related; boundary=${boundary}` },
     body,
-  });
+  }, LIMIT.driveUpload, "Google Drive upload");
   return res.data.webViewLink ?? `https://drive.google.com/file/d/${res.data.id}/view`;
 }

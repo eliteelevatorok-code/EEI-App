@@ -7,6 +7,7 @@ import { finishedReport } from "@/lib/report";
 import { safetyAnswer } from "@/lib/records";
 import { dueReminders, readReminders } from "@/lib/reminders";
 import { readUnpaid } from "@/lib/payments";
+import { LIMIT } from "@/lib/timeLimit";
 
 // Phone alerts (web push). The signing keys and the scheduler secret live in the
 // dashboard's private Config tab, which only the app's Google robot account can
@@ -171,17 +172,35 @@ export async function alertItems(ignoreMaster = false): Promise<AlertItem[]> {
 // day of the last run and the item keys announced. Only items NOT in it are
 // new; items that went away drop out, so if one comes back it's announced again.
 // A new day means the next run is the morning summary.
+//
+// Fail-safe (Stephen, 2026-11-28 — one alert per real thing, never repeats):
+// if this record can't be READ, readSent says null and the caller stays quiet
+// that hour (it used to treat that as "a new day" and re-send everything). A
+// value that reads fine but isn't valid JSON counts as empty (it gets rewritten).
+export type Sent = { day: number; keys: Set<string> };
 const SENT = "alertsSent";
-export async function readSent(): Promise<{ day: number; keys: Set<string> }> {
+export async function readSent(): Promise<Sent | null> {
+  let raw: string;
   try {
-    const v = JSON.parse((await readConfig()).get(SENT) || "{}") as { day?: number; keys?: string[] };
+    raw = (await readConfig()).get(SENT) || "{}";
+  } catch {
+    return null;
+  }
+  try {
+    const v = JSON.parse(raw) as { day?: number; keys?: string[] };
     return { day: v.day ?? 0, keys: new Set(v.keys ?? []) };
   } catch {
     return { day: 0, keys: new Set() };
   }
 }
-export async function saveSent(keys: string[]): Promise<void> {
-  await writeConfig(SENT, JSON.stringify({ day: todayNum(), keys }));
+// Record today + what's waiting, BEFORE anything is sent. Skips the write when
+// it would store exactly what's already there. Throws if the write fails (the
+// caller must then not send).
+export async function saveSent(keys: string[], prev: Sent): Promise<void> {
+  const day = todayNum();
+  const same = prev.day === day && prev.keys.size === new Set(keys).size && keys.every((k) => prev.keys.has(k));
+  if (same) return;
+  await writeConfig(SENT, JSON.stringify({ day, keys }));
 }
 export { todayNum };
 
@@ -202,26 +221,46 @@ function plainReason(error: string): string {
   return error.length > 140 ? error.slice(0, 140) + "…" : error || "an unknown error";
 }
 
+// Once a day per problem, and fail-safe: the problem is recorded as announced
+// BEFORE the phone is buzzed. If that record can't be read or written (e.g.
+// Google is down — usually the very problem being reported), nothing is sent:
+// a missed alert is better than one every hour (Stephen, 2026-11-28). Never
+// throws, so a failing alert can't break the step that called it.
 const PROBLEMS = "problemsSent";
-export async function sendProblemAlert(okla: string, building: string, step: string, error: string): Promise<{ sent: number; repeat: boolean }> {
+export async function sendProblemAlert(
+  okla: string,
+  building: string,
+  step: string,
+  error: string,
+): Promise<{ sent: number; repeat: boolean; quiet?: string }> {
   const key = `${okla}:${step}`;
+  let raw: string;
+  try {
+    raw = (await readConfig()).get(PROBLEMS) || "{}";
+  } catch {
+    return { sent: 0, repeat: false, quiet: "couldn't read which problems were already announced" };
+  }
   let seen: { day?: number; keys?: string[] } = {};
   try {
-    seen = JSON.parse((await readConfig()).get(PROBLEMS) || "{}");
+    seen = JSON.parse(raw);
   } catch {
-    /* start fresh */
+    /* unreadable value: start the day's list fresh (it's rewritten below) */
   }
   const today = todayNum();
   const keys = seen.day === today ? (seen.keys ?? []) : [];
   if (keys.includes(key)) return { sent: 0, repeat: true };
-  await writeConfig(PROBLEMS, JSON.stringify({ day: today, keys: [...keys, key] }));
+  try {
+    await writeConfig(PROBLEMS, JSON.stringify({ day: today, keys: [...keys, key] }));
+  } catch {
+    return { sent: 0, repeat: false, quiet: "couldn't record the problem as announced" };
+  }
   const name = building || `OK# ${okla}`;
   const { sent } = await sendAlert(
     `Problem: ${name}`,
     `${step[0].toUpperCase()}${step.slice(1)} didn't go through — ${plainReason(error)}.`,
     okla ? `/?open=${encodeURIComponent(okla)}` : "/",
     `eei-problem-${key}`,
-  );
+  ).catch(() => ({ sent: 0 }));
   return { sent, repeat: false };
 }
 
@@ -244,7 +283,7 @@ export async function sendAlert(
     try {
       // urgency "high": deliver now even if the phone is idle (Android holds
       // normal-priority messages until the phone wakes). TTL: give up after 12 hours.
-      await webpush.sendNotification(sub, payload, { urgency: "high", TTL: 12 * 60 * 60 });
+      await webpush.sendNotification(sub, payload, { urgency: "high", TTL: 12 * 60 * 60, timeout: LIMIT.push });
       sent++;
     } catch (err) {
       const status = (err as { statusCode?: number }).statusCode;

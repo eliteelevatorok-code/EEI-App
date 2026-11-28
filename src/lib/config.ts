@@ -5,7 +5,7 @@ import { isSealed, seal, unseal } from "@/lib/secretBox";
 // value in column B. Holds the phone-alert keys, the scheduler secret, the master
 // switch, and the QuickBooks keys. Only the app's Google robot account can read it,
 // which is why secrets live here rather than in the app's code.
-const NAMES = "Config!A1:A60"; // the tab has 60 lines (enlarged 2026-09-29 — it was 20, nearly full)
+const ROWS = "Config!A1:B60"; // the tab has 60 lines (enlarged 2026-09-29 — it was 20, nearly full)
 
 // Settings stored scrambled (secretBox.ts), so they're never readable in the
 // sheet itself (Robert, 2026-10-28). Saved scrambled; read back as plain text by
@@ -19,7 +19,7 @@ const SECRET = new Set(["vapidPrivate", "devClientSecret", "qbClientSecret", "go
 
 // Every setting, by name (scrambled ones already unscrambled).
 export async function readConfig(): Promise<Map<string, string>> {
-  const rows = await readRange("Config!A1:B60");
+  const rows = await readRange(ROWS);
   const map = new Map<string, string>();
   const plainSecrets: string[] = [];
   for (const r of rows) {
@@ -41,11 +41,14 @@ export async function readConfig(): Promise<Map<string, string>> {
 }
 
 // Save one setting, adding a row for it if the name isn't there yet. Secrets
-// (SECRET above) are saved scrambled.
+// (SECRET above) are saved scrambled. A setting that already holds exactly this
+// value isn't written again: every write changes the sheet (and its edit
+// history), so "nothing changed" must mean no write (Stephen, 2026-11-28).
 export async function writeConfig(name: string, value: string): Promise<void> {
   const stored = SECRET.has(name) && value && !isSealed(value) ? seal(value) : value;
-  const rows = await readRange(NAMES);
+  const rows = await readRange(ROWS);
   const i = rows.findIndex((r) => (r[0] ?? "").trim() === name);
+  if (i !== -1 && (rows[i][1] ?? "").trim() === stored.trim()) return; // unchanged
   // A new setting is appended (Google picks the row), so two new settings saved
   // at the same moment can't both land on — and overwrite — the same row.
   if (i === -1) await appendRow("Config!A:B", [name, stored]);

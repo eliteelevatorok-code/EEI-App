@@ -4,6 +4,8 @@ import { sendProblemAlert } from "@/lib/push";
 import { FIRST_ROW, cell, readRow } from "@/lib/sheet";
 
 export const runtime = "nodejs";
+// Vercel ends the request at this point instead of letting it hang (Make waits 120s).
+export const maxDuration = 60;
 
 // Called by the Make "daily lifecycle" scenario, once per elevator row:
 //   /api/invoice/run?row=N          → bill row N in QuickBooks (route 9)
