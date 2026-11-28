@@ -5,7 +5,10 @@ const push = vi.hoisted(() => ({
   readSent: vi.fn(),
   saveSent: vi.fn(),
   sendAlert: vi.fn(),
+  sendProblemAlert: vi.fn(async () => ({ sent: 1 })),
 }));
+const backup = vi.hoisted(() => ({ dailyBackup: vi.fn(async () => ({ saved: true, file: "f" })) }));
+vi.mock("@/lib/backup", () => backup);
 vi.mock("@/lib/push", () => push);
 vi.mock("@/lib/dates", () => ({ todayNum: () => 20261128 }));
 vi.mock("@/lib/schedulerKey", () => ({ rejectUnlessScheduler: async () => null }));
@@ -54,5 +57,14 @@ describe("/api/push/run", () => {
     push.readSent.mockResolvedValue({ day: 20261128, keys: new Set(["due:1"]) });
     await run();
     expect(push.sendAlert).not.toHaveBeenCalled();
+  });
+  it("runs the daily backup, and a failed backup alerts without stopping the alerts", async () => {
+    push.readSent.mockResolvedValue({ day: 20261128, keys: new Set() });
+    expect((await run()).backup).toEqual({ saved: true, file: "f" });
+    backup.dailyBackup.mockRejectedValueOnce(new Error("Drive down"));
+    const r = await run();
+    expect(r.backup).toEqual({ error: "Drive down" });
+    expect(push.sendProblemAlert).toHaveBeenCalledWith("", "(the dashboard)", "daily backup", "Drive down");
+    expect(push.sendAlert).toHaveBeenCalled();
   });
 });

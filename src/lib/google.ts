@@ -138,6 +138,13 @@ export async function readRange(range: string): Promise<string[][]> {
   return res.values ?? [];
 }
 
+// For the daily backup only: cells as typed — formulas as formulas — and no
+// column-layout check (a backup must still be taken when the layout is wrong).
+export async function readRangeAsTyped(range: string): Promise<string[][]> {
+  const res = await sheets<{ values?: string[][] }>({ url: `${SHEET_URL}/values/${encodeURIComponent(range)}?valueRenderOption=FORMULA` });
+  return res.values ?? [];
+}
+
 // Overwrite a single cell (e.g. "Elevators!Y5") with a value.
 export async function writeCell(a1: string, value: string): Promise<void> {
   await guard(a1);
@@ -177,6 +184,12 @@ export async function appendRow(range: string, values: string[]): Promise<number
 
 // Make sure a tab exists on the dashboard (adding it, with its header row, if
 // not). Remembered for the life of the server, so it's checked once.
+// Every tab's name, in sheet order (the daily backup reads them all).
+export async function listTabs(): Promise<string[]> {
+  const res = await sheets<{ sheets?: { properties?: { title?: string } }[] }>({ url: `${SHEET_URL}?fields=sheets.properties.title` });
+  return (res.sheets ?? []).map((s) => s.properties?.title ?? "").filter(Boolean);
+}
+
 const knownTabs = new Set<string>();
 export async function ensureTab(title: string, header: string[]): Promise<void> {
   if (knownTabs.has(title)) return;
