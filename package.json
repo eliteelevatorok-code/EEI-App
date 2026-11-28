@@ -7,7 +7,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "rig": "bash tests/rig/run.sh",
+    "attack": "node tests/rig/attack-api.mjs && node tests/rig/attack-finalize.mjs",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.9.1",

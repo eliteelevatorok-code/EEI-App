@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { FastStepKey } from "@/lib/fasttrack";
 import { readRange, writeCells } from "@/lib/google";
+import { letter } from "@/lib/layout";
 
 // The dashboard's Elevators tab — the ONE place that knows which column holds
 // what. Row 1 is the header row; elevators start on row 2. Everything else in the
@@ -9,7 +10,8 @@ import { readRange, writeCells } from "@/lib/google";
 //
 // Numbers are 0-based positions (A = 0, B = 1 … Z = 25, AA = 26 …), which is how
 // a row comes back from the Sheets API. The Make automation also refers to
-// columns by these same numbers (e.g. {{100.`29`}} = Paid).
+// columns by these same numbers (e.g. {{100.`29`}} = Paid). Each position's
+// header name is in src/lib/layout.ts, which stops everything if a column moves.
 export const TAB = "Elevators";
 export const FIRST_ROW = 2;
 
@@ -67,12 +69,7 @@ export const FAST_COL: Record<FastStepKey, Col> = {
   "heads-up": "ftHeadsUp", quote: "ftQuote", safety: "ftSafety", scheduling: "ftScheduling", access: "ftAccess",
 };
 
-// 0 → "A", 25 → "Z", 26 → "AA", …
-export function letter(i: number): string {
-  let s = "";
-  for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
-  return s;
-}
+export { letter };
 const LAST = letter(COL.bookingNudge); // read this far to get every column the app uses
 
 // One trimmed cell from a row that was read from the sheet.
@@ -131,11 +128,16 @@ export const schedSentTime = (s: string) => {
 // from emails (/po, /maint, /pay, /api/report). Null if the token is unknown.
 export async function findByToken(token: string): Promise<{ row: number; cells: string[] } | null> {
   const t = token.trim();
-  if (!t) return null;
+  // Every real code is 32 hex characters (randomBytes(16)); anything else can't
+  // match, so don't spend one of Google's ~60 reads a minute finding that out.
+  if (!isLinkToken(t)) return null;
   const rows = await readRows();
   const i = rows.findIndex((r) => cell(r, "token") === t);
   return i === -1 ? null : { row: FIRST_ROW + i, cells: rows[i] };
 }
+
+export const newLinkToken = () => randomBytes(16).toString("hex");
+export const isLinkToken = (t: string) => /^[0-9a-f]{32}$/i.test(t);
 
 // Every elevator needs a link token (the code inside every emailed link). The
 // app's New elevator form makes one, but a row typed straight into the sheet has
@@ -152,7 +154,7 @@ export async function fillMissingTokens(): Promise<number> {
   const rows = await readRows();
   const cells: [string, string][] = [];
   rows.forEach((r, i) => {
-    if (cell(r, "okla") && !cell(r, "token")) cells.push([`${TAB}!${letter(COL.token)}${FIRST_ROW + i}`, randomBytes(16).toString("hex")]);
+    if (cell(r, "okla") && !cell(r, "token")) cells.push([`${TAB}!${letter(COL.token)}${FIRST_ROW + i}`, newLinkToken()]);
     const active = r[COL.active] ?? "";
     if (active !== "Off" && active.trim().toLowerCase() === "off") cells.push([`${TAB}!${letter(COL.active)}${FIRST_ROW + i}`, "Off"]);
   });

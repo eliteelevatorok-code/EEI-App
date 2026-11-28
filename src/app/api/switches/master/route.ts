@@ -1,6 +1,9 @@
 import { readConfig } from "@/lib/config";
+import { elevatorLayoutProblems } from "@/lib/google";
+import { LayoutError } from "@/lib/layout";
+import { sendProblemAlert } from "@/lib/push";
 import { noteCheck } from "@/lib/heartbeat";
-import { masterFrom } from "@/lib/switches";
+import { masterState } from "@/lib/switches";
 import { rejectUnlessScheduler } from "@/lib/schedulerKey";
 import { fillMissingTokens } from "@/lib/sheet";
 import { fastTrackDue, isNormalCheck } from "@/lib/tick";
@@ -19,6 +22,17 @@ export const maxDuration = 60;
 async function handle(req: Request) {
   const denied = await rejectUnlessScheduler(req);
   if (denied) return denied;
+  // Columns moved in the Elevators tab? Make reads them by position too, so the
+  // whole automation is held (master "Off") and Robert gets ONE alert a day until
+  // they're put back (src/lib/layout.ts). If the header can't be read at all
+  // (Google down), carry on as before — that's reported elsewhere.
+  const moved = await elevatorLayoutProblems(true).catch(() => [] as string[]);
+  if (moved.length) {
+    const why = new LayoutError(moved).message;
+    console.error("[layout]", why);
+    await sendProblemAlert("", "The dashboard", "the automation", why).catch(() => null);
+    return Response.json({ master: "Off", filled: 0, normal: "No", run: "No", problem: why });
+  }
   // Give any hand-typed elevator its link token first (see fillMissingTokens).
   // A failure here must never stop the run — it only delays that elevator's emails.
   const filled = await fillMissingTokens().catch((e) => {
@@ -26,7 +40,13 @@ async function handle(req: Request) {
     return 0;
   });
   const cfg = await readConfig();
-  const master = masterFrom(cfg) ? "On" : "Off";
+  const state = masterState(cfg);
+  const master = state.on ? "On" : "Off";
+  // A master switch nobody can read ("of", "maybe", blank) holds everything —
+  // and says so once a day, so a typo can't silently stop or run the business.
+  if (state.unreadable !== undefined) {
+    await sendProblemAlert("", "The master switch", "the automation", `the master switch says "${state.unreadable}", so everything is paused — set it to On or Off in the app`).catch(() => null);
+  }
   // Checks were missed (an outage)? One alert, now that they get through again.
   // Never stops or delays the answer Make is waiting for beyond its time limits.
   await noteCheck(cfg, master === "On").catch((e) => console.error("[heartbeat]", e));

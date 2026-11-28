@@ -1,12 +1,13 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fillReport, type FinalizePayload } from "@/lib/fillForm";
-import { uploadFile } from "@/lib/google";
-import { findRowByOkla, markInspected, setReportFile } from "@/lib/roster";
+import { saveReportFile } from "@/lib/google";
+import { findRowByOkla, markInspected, rowToElevator, setReportFile } from "@/lib/roster";
+import { missingForForm } from "@/lib/tech";
 import { NoSuchRow, cell, readRow, requireElevatorRow } from "@/lib/sheet";
 import { inspectionBlocked } from "@/lib/inOrder";
 import { dispositionFor, reportFileName } from "@/lib/reportName";
-import { monthYearProblem, noCertificate, noDueDate } from "@/lib/reportRules";
+import { certConflict, inspectionDateProblem, monthYearProblem, noCertificate, noDueDate } from "@/lib/reportRules";
 import { parseIso, parseMdy, yyyy } from "@/lib/dates";
 
 export const runtime = "nodejs";
@@ -45,6 +46,26 @@ export async function POST(req: Request) {
   if (noCertificate(r.condition) && (r.certIssue === "Yes" || (r.tempCert && r.tempCert !== "No"))) {
     return Response.json({ error: `${r.condition} can't have a certificate — set Certificate issued to No.` }, { status: 400 });
   }
+  const badDate = inspectionDateProblem(String(r.date));
+  if (badDate) return Response.json({ error: `Can't finish — ${badDate}.` }, { status: 400 });
+  if (certConflict(r.certIssue, r.tempCert)) {
+    return Response.json({ error: "Pick either Certificate issued: Yes or a temporary certificate, not both." }, { status: 400 });
+  }
+  // One finish at a time per elevator on this server: a double tap, or the same
+  // report finishing from two tabs, used to upload two PDFs (stress test).
+  const okla = String(e.okla).trim();
+  if (inFlight.has(okla)) return Response.json({ error: "This report is already being finished — give it a moment." }, { status: 409 });
+  inFlight.add(okla);
+  try {
+    return await finish(payload);
+  } finally {
+    inFlight.delete(okla);
+  }
+}
+const inFlight = new Set<string>();
+
+async function finish(payload: FinalizePayload): Promise<Response> {
+  const e = payload.elevator, r = payload.report;
 
   // Find the elevator's row — the one the phone sent if it still holds this
   // elevator (rows shift when the sheet is edited), otherwise by OK # — and check
@@ -53,6 +74,7 @@ export async function POST(req: Request) {
   // such elevator" counts as not found; a busy Google is a "try again", never a
   // skipped check.
   let sheetRow: number | null;
+  let e2 = e;
   let dueNow = "";
   let notesNow = "";
   try {
@@ -64,6 +86,15 @@ export async function POST(req: Request) {
       : await findRowByOkla(e.okla);
     if (!sheetRow) return Response.json({ error: `OK # ${e.okla} isn't on the dashboard, so its report can't be finished.` }, { status: 404 });
     const rw = await readRow(sheetRow);
+    // Print the state form from the DASHBOARD's copy of the elevator, not the
+    // phone's saved one (which can be days old, or edited): building, owner,
+    // serial, permit … must match the sheet (stress test). The phone only
+    // supplies this visit's findings.
+    payload.elevator = e2 = rowToElevator(rw, sheetRow);
+    const missing = missingForForm(e2, e2.carried);
+    if (missing.length) {
+      return Response.json({ error: `These details are blank on the dashboard and the state form needs them: ${missing.map((m) => m.label).join(", ")}.` }, { status: 409 });
+    }
     dueNow = cell(rw, "due");
     notesNow = cell(rw, "notes");
     const why = inspectionBlocked({
@@ -120,7 +151,9 @@ export async function POST(req: Request) {
   let driveLink = "";
   let drive = "ok";
   try {
-    driveLink = await uploadFile(fileName, pdf, "application/pdf", account);
+    // Same name → the existing file is replaced (Drive keeps the old version), so a
+    // retry or a corrected re-finish never leaves two copies of one report.
+    driveLink = await saveReportFile(fileName, pdf, account);
     // Keep the report's Drive link on the row (col AO) so the file is easy to find later.
     if (driveLink) await setReportFile(sheetRow, driveLink);
   } catch (err) {
