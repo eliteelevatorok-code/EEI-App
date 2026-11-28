@@ -49,7 +49,7 @@ function monthYear(s: string): string {
 // The dashboard's Cycle cell ("1 yr", "2", "Res" …) → "1" | "2" | "3" | "Res".
 const parseCycle = (raw: string) => (/res/i.test(raw) ? "Res" : (raw.match(/\d+/)?.[0] ?? "1"));
 
-function rowToElevator(r: string[], row: number): Elevator {
+export function rowToElevator(r: string[], row: number): Elevator {
   return {
     okla: cell(r, "okla"),
     building: cell(r, "building"),
