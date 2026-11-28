@@ -23,7 +23,7 @@ async function handle(req: Request) {
       // 409 only holds Make's reset once module 16 filters on this answer
       // ({{105.statusCode}} = 200) — see src/lib/payments.ts.
       const r = await readRow(n).catch(() => [] as string[]);
-      await sendProblemAlert(cell(r, "okla"), cell(r, "building"), "yearly restart", res.refused).catch(() => {});
+      await sendProblemAlert(cell(r, "okla"), cell(r, "building"), "Paid check", res.refused).catch(() => {});
       return Response.json({ ok: false, error: res.refused }, { status: 409 });
     }
     return Response.json({ ok: true, ...res });

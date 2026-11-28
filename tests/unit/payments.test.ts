@@ -63,8 +63,8 @@ describe("logPayment (Make calls it before the yearly reset)", () => {
     expect(await logPayment(5)).toEqual({ logged: false, skipped: "already logged" });
   });
   it("refuses Paid marked before this year's inspection (the reset would skip a year)", async () => {
-    sheet.readRow.mockResolvedValue(elevator({ paid: "Paid", invoiceId: "", tripDay: "" }));
-    expect(await logPayment(5)).toEqual({ logged: false, refused: expect.stringMatching(/inspection hasn't happened/) });
+    sheet.readRow.mockResolvedValue(elevator({ paid: "Paid", invoiceId: "", tripDay: "", due: "6/16/2027" }));
+    expect(await logPayment(5)).toEqual({ logged: false, refused: expect.stringMatching(/before this year's inspection.*put 6\/16\/2027 back/) });
     expect(google.appendRow).not.toHaveBeenCalled();
     // Any sign the inspection happened this cycle is enough.
     for (const done of [{ visit: "Inspected" }, { report: "Sent" }, { invoice: "Sent" }] as Record<string, string>[]) {

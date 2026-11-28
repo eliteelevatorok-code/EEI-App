@@ -11,7 +11,7 @@ describe("/api/payments/log", () => {
   it("answers 409 for Paid-before-inspection and alerts", async () => {
     const r = await GET(new Request("http://x/api/payments/log?row=7"));
     expect(r.status).toBe(409);
-    expect(m.alerts[0]).toEqual(["990018", "Tower", "yearly restart", "too early"]);
+    expect(m.alerts[0]).toEqual(["990018", "Tower", "Paid check", "too early"]);
   });
   it("still answers 200 for a normal payment", async () => {
     expect((await GET(new Request("http://x/api/payments/log?row=8"))).status).toBe(200);
