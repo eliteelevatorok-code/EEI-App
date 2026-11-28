@@ -1,6 +1,7 @@
 import { appendRow, ensureTab, readRange, writeCells } from "@/lib/google";
 import { getInvoiceBalance } from "@/lib/quickbooks";
 import { cell, readRow } from "@/lib/sheet";
+import { moneyOr0 } from "@/lib/money";
 
 // PAYMENTS LOG (Robert, 2026-10-15): the dashboard's "Payments" tab keeps every
 // payment for good. An elevator's Invoice / Paid steps are cleared by the yearly
@@ -19,7 +20,7 @@ export const PAYMENTS_TAB = "Payments";
 export type Payment = { paidOn: string; okla: string; building: string; account: string; amount: number; invoice: string; tripDay: string };
 
 const okDate = () => new Date().toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "numeric", day: "numeric", year: "numeric" });
-const amountOf = (s: string) => Number(String(s).replace(/[^0-9.]/g, "")) || 0;
+const amountOf = moneyOr0; // strict: "350 x2" is unreadable (0), never $3,502 — see src/lib/money.ts
 
 // The same bill: same elevator and same invoice # — or, when there's no invoice
 // #, the same trip day. Used so nothing is ever logged or carried over twice.
