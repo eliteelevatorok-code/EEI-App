@@ -1,4 +1,7 @@
 import { readConfig } from "@/lib/config";
+import { elevatorLayoutProblems } from "@/lib/google";
+import { LayoutError } from "@/lib/layout";
+import { sendProblemAlert } from "@/lib/push";
 import { noteCheck } from "@/lib/heartbeat";
 import { masterState } from "@/lib/switches";
 import { sendProblemAlert } from "@/lib/push";
@@ -20,6 +23,17 @@ export const maxDuration = 60;
 async function handle(req: Request) {
   const denied = await rejectUnlessScheduler(req);
   if (denied) return denied;
+  // Columns moved in the Elevators tab? Make reads them by position too, so the
+  // whole automation is held (master "Off") and Robert gets ONE alert a day until
+  // they're put back (src/lib/layout.ts). If the header can't be read at all
+  // (Google down), carry on as before — that's reported elsewhere.
+  const moved = await elevatorLayoutProblems(true).catch(() => [] as string[]);
+  if (moved.length) {
+    const why = new LayoutError(moved).message;
+    console.error("[layout]", why);
+    await sendProblemAlert("", "The dashboard", "the automation", why).catch(() => null);
+    return Response.json({ master: "Off", filled: 0, normal: "No", run: "No", problem: why });
+  }
   // Give any hand-typed elevator its link token first (see fillMissingTokens).
   // A failure here must never stop the run — it only delays that elevator's emails.
   const filled = await fillMissingTokens().catch((e) => {
