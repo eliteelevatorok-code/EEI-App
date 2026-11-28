@@ -17,7 +17,16 @@ async function handle(req: Request) {
   if (!Number.isInteger(n) || n < FIRST_ROW) return Response.json({ error: "bad row" }, { status: 400 });
   try {
     // &okla=… (recommended): check the row still holds that elevator — see rowForMake.
-    return Response.json({ ok: true, ...(await logPayment(await rowForMake(n, new URL(req.url).searchParams.get("okla")))) });
+    const res = await logPayment(await rowForMake(n, new URL(req.url).searchParams.get("okla")));
+    if (res.refused) {
+      // Not logged, and the phone hears about it (once a day until fixed). The
+      // 409 only holds Make's reset once module 16 filters on this answer
+      // ({{105.statusCode}} = 200) — see src/lib/payments.ts.
+      const r = await readRow(n).catch(() => [] as string[]);
+      await sendProblemAlert(cell(r, "okla"), cell(r, "building"), "yearly restart", res.refused).catch(() => {});
+      return Response.json({ ok: false, error: res.refused }, { status: 409 });
+    }
+    return Response.json({ ok: true, ...res });
   } catch (err) {
     if (err instanceof NoSuchRow) return Response.json({ ok: true, logged: false, skipped: err.message });
     // The reset still goes ahead (Make moves on), so say so on Robert's phone.

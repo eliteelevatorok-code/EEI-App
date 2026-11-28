@@ -40,9 +40,21 @@ const appendPayment = (p: Payment) =>
 
 // Log row N's payment if it's marked Paid and not logged yet — or, if its bill
 // is out but unpaid, carry the bill over to the Unpaid bills tab (below).
-export async function logPayment(row: number): Promise<{ logged: boolean; carried?: boolean; skipped?: string }> {
+//
+// REFUSED (stress test round 2, 2026-11-28): Paid typed (or pressed) before this
+// year's inspection. The reset that follows would start NEXT year's cycle from
+// today, skip this year's inspection and lose the real due date. Nothing is
+// logged, the route answers 409 and Robert's phone is told. To actually HOLD the
+// reset, Make's reset step (module 16) needs the filter "{{105.statusCode}} = 200"
+// — today it runs whatever this answers (handleErrors is off on module 105).
+export const PAID_TOO_EARLY = "Paid is marked but this year's inspection hasn't happened (visit not Inspected, no report or invoice sent). Clear Paid now — the yearly restart would skip this year and move the due date";
+export const inspectedThisCycle = (r: string[]) =>
+  cell(r, "visit") === "Inspected" || cell(r, "report") === "Sent" || cell(r, "invoice") === "Sent";
+
+export async function logPayment(row: number): Promise<{ logged: boolean; carried?: boolean; skipped?: string; refused?: string }> {
   const r = await readRow(row);
   if (!cell(r, "okla")) return { logged: false, skipped: "no elevator on that row" };
+  if (cell(r, "paid") === "Paid" && !inspectedThisCycle(r)) return { logged: false, refused: PAID_TOO_EARLY };
   if (cell(r, "paid") !== "Paid") {
     if (cell(r, "invoice") !== "Sent") return { logged: false, skipped: "not paid" };
     return { logged: false, carried: await carryOver(r) };
