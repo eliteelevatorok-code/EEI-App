@@ -6,7 +6,7 @@ import { alertsState, enableAlerts, type AlertState } from "@/lib/push-client";
 import { FONT_SCALES, FONT_SCALE_LABELS, currentFontScale, saveFontScale } from "@/lib/prefs";
 import { DASHBOARD_URL } from "@/lib/dashboard";
 import { Button, Chips, Glass, Pill, Screen, SectionLabel, Title, buzz } from "@/components/ui";
-import { dayOf, useMasterOn } from "./shared";
+import { AutomationSilent, dayOf, useAutomationStatus } from "./shared";
 
 // The Settings tab.
 
@@ -138,7 +138,7 @@ export function SettingsTab({ onLogout }: { onLogout: () => Promise<void> }) {
   const [scale, setScale] = useState(currentFontScale);
 
   // Live master-switch state, so the System card shows on/off at a glance.
-  const master = useMasterOn();
+  const { master, silentSince } = useAutomationStatus();
 
   // Rule for this screen: a card appears only when it needs something from you.
   // Already installed / alerts already on / Drive already connected → nothing shown.
@@ -312,11 +312,12 @@ export function SettingsTab({ onLogout }: { onLogout: () => Promise<void> }) {
           {master === null ? (
             <span className="text-sm text-ink-3">Checking…</span>
           ) : (
-            <Pill tone={master ? "green" : "red"} dot>
-              {master ? "Running" : "Paused"}
+            <Pill tone={master && !silentSince ? "green" : "red"} dot>
+              {!master ? "Paused" : silentSince ? "Not running" : "Running"}
             </Pill>
           )}
         </div>
+        <AutomationSilent since={silentSince} />
         <Link href="/switches" className={"btn w-full " + (master === false ? "btn-primary" : "btn-secondary")}>
           {master === false ? "Resume the system" : "Master switch"}
         </Link>

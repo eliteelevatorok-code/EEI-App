@@ -61,6 +61,21 @@ export async function readSwitches(): Promise<SwitchState> {
   return { master, elevators };
 }
 
+// AUTOMATION SILENT (stress test round 2, 2026-11-28). The heartbeat alert
+// (heartbeat.ts) only fires when a scheduled check finally gets through again —
+// and the phone alerts themselves are sent by a scheduled call. So if Make stops
+// calling for good (scenario turned off, out of operations, or the scheduler key
+// in Config no longer matches Make's), NOTHING ever says so: every email just
+// stops. The app's own screens show it instead: while the master switch is on
+// and the last check is over SILENT_AFTER old, this is the time it stopped.
+export const SILENT_AFTER = 3 * 60 * 60_000; // checks run every 15 min (same as heartbeat GAP)
+export function automationSilentSince(cfg: Map<string, string>, now = Date.now()): string | null {
+  if (!masterFrom(cfg)) return null;
+  const t = Date.parse(cfg.get(LAST_CHECK) ?? "");
+  if (Number.isNaN(t)) return null; // never recorded yet (fresh dashboard): nothing to compare
+  return now - t > SILENT_AFTER ? new Date(t).toISOString() : null;
+}
+
 // Flip the master switch.
 export async function setMaster(on: boolean): Promise<void> {
   await writeConfig(MASTER_LABEL, on ? "On" : "Off");

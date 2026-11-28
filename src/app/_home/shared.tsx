@@ -164,16 +164,36 @@ export function freshReport(e: Elevator): ReportDraft {
 }
 
 // Is the whole system running? (null while checking.) Screens that describe what
-// "is going out" must say so honestly when it's paused.
-export function useMasterOn(): boolean | null {
-  const [on, setOn] = useState<boolean | null>(null);
+// "is going out" must say so honestly when it's paused. silentSince: the
+// automation should be running but hasn't checked in since then (see
+// automationSilentSince in lib/switches.ts) — nothing is going out.
+export function useAutomationStatus(): { master: boolean | null; silentSince: string | null } {
+  const [st, setSt] = useState<{ master: boolean | null; silentSince: string | null }>({ master: null, silentSince: null });
   useEffect(() => {
     call("/api/switches?only=master")
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { master?: boolean } | null) => setOn(d && typeof d.master === "boolean" ? d.master : null))
-      .catch(() => setOn(null));
+      .then((d: { master?: boolean; silentSince?: string | null } | null) =>
+        setSt({ master: d && typeof d.master === "boolean" ? d.master : null, silentSince: d?.silentSince ?? null }),
+      )
+      .catch(() => setSt({ master: null, silentSince: null }));
   }, []);
-  return on;
+  return st;
+}
+export const useMasterOn = (): boolean | null => useAutomationStatus().master;
+
+// The warning when the automation has gone quiet (no emails, no alerts).
+export function AutomationSilent({ since }: { since: string | null }) {
+  if (!since) return null;
+  const when = new Date(since).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return (
+    <div role="alert" className="mt-4 rounded-control border border-danger/40 bg-danger/10 px-4 py-3 text-sm">
+      <p className="font-semibold text-danger">The automation hasn&apos;t run since {when}</p>
+      <p className="mt-1 text-ink-2">
+        No customer emails or phone alerts are going out. Check that Make&apos;s &ldquo;daily lifecycle&rdquo; scenario is on and that its
+        scheduler key still matches pushRunSecret in the dashboard&apos;s Config tab.
+      </p>
+    </div>
+  );
 }
 
 // "2026-11-28T15:00:00Z" → "Sat, Nov 28" (on the phone's clock).
