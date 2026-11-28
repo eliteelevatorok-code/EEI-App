@@ -1,7 +1,8 @@
 import { writeCell } from "@/lib/google";
 import { toIsoDate } from "@/lib/records";
 import { LIFECYCLE_DEFS } from "@/lib/roster";
-import { FIRST_ROW, NoSuchRow, TAB, requireElevatorRow, writeRow } from "@/lib/sheet";
+import { FIRST_ROW, NoSuchRow, TAB, cell, readRow, requireElevatorRow, writeRow } from "@/lib/sheet";
+import { fieldProblem } from "@/lib/fields";
 
 export const runtime = "nodejs";
 
@@ -35,11 +36,22 @@ export async function POST(req: Request) {
     const ok = !!iso && new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10) === iso;
     if (!ok) return Response.json({ error: "Pick a real date." }, { status: 400 });
     value = `${+iso.slice(5, 7)}/${+iso.slice(8, 10)}/${iso.slice(0, 4)}`;
+    const far = def.key === "tripDay" ? fieldProblem("tripDay", value) : null; // 1900 / 2099 were accepted
+    if (far) return Response.json({ error: far }, { status: 400 });
   } else if (value && !def.options.includes(value)) {
     return Response.json({ error: `${def.label} can only be ${def.options.map((o) => `"${o}"`).join(" or ")} (or cleared).` }, { status: 400 });
   }
   try {
     const at = await requireElevatorRow(row as number, body.okla); // the right elevator, even if rows moved
+    // Paid starts next year's cycle (Make's yearly reset) and logs the payment.
+    // Before the inspection that would skip this year's inspection and log money
+    // for work not done (stress test L1) — so only once it's inspected.
+    if (def.key === "paid" && value) {
+      const r = await readRow(at);
+      if (cell(r, "visit") !== "Inspected" && cell(r, "report") !== "Sent") {
+        return Response.json({ error: "Mark Paid after the inspection is done — setting it now would start next year's cycle and skip this year's inspection." }, { status: 409 });
+      }
+    }
     // Scheduling goes through writeRow so its "sent at" time is stamped/cleared too.
     if (def.key === "scheduling") await writeRow(at, { scheduling: value });
     else await writeCell(`${TAB}!${def.col}${at}`, value);
