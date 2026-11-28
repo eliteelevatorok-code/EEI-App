@@ -1,6 +1,18 @@
 import { clerkClient, clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { isAllowed } from "@/lib/allowlist";
+import { SlidingLimit, clientIp } from "@/lib/rateLimit";
+
+// No Origin header (same-origin GETs, some older browsers, server tools) is let
+// through to the login check; a DIFFERENT site's origin is not.
+export function sameOrigin(origin: string | null, host: string): boolean {
+  if (!origin) return true;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
 
 // Login wall for the whole app (Next 16 calls this file proxy.ts; it used to be
 // middleware.ts). Public routes never require sign-in: the customer/maintenance
@@ -34,8 +46,21 @@ const isPublic = createRouteMatcher([
   "/api/pagelog",
 ]);
 
+// The no-login pages opened from customer emails (each request reads the sheet).
+const isLinkPage = createRouteMatcher(["/po", "/api/po", "/maint", "/api/maint", "/api/report", "/pay", "/api/pay", "/api/pagelog", "/api/push/ack"]);
+const linkLimit = new SlidingLimit(30, 60_000);
+
 export default clerkMiddleware(async (auth, req) => {
+  if (isLinkPage(req) && !linkLimit.take(clientIp(req.headers))) {
+    return new NextResponse("Too many requests — please wait a minute and try again.", { status: 429, headers: { "Retry-After": "60" } });
+  }
   if (isPublic(req)) return;
+  // Changes inside the app come from the app's own pages. A request from another
+  // site (a forged form or script riding on Robert's login) is refused — the
+  // login cookie's SameSite setting already blocks most; this closes the rest.
+  if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && !sameOrigin(req.headers.get("origin"), req.nextUrl.host)) {
+    return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  }
   const { userId, sessionClaims } = await auth.protect();
 
   // Enforce the four-email allowlist. Read the email from the session token
