@@ -7,14 +7,14 @@ import { NoSuchRow, cell, readRow, requireElevatorRow } from "@/lib/sheet";
 import { inspectionBlocked } from "@/lib/inOrder";
 import { dispositionFor, reportFileName } from "@/lib/reportName";
 import { monthYearProblem, noCertificate, noDueDate } from "@/lib/reportRules";
+import { parseIso, parseMdy, yyyy } from "@/lib/dates";
 
 export const runtime = "nodejs";
 
 // Turn "2026-09-07" (or already m/d/yyyy) into m/d/yyyy for the Trip day cell.
 function displayDate(s: string): string {
-  const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-  if (iso) return `${+iso[2]}/${+iso[3]}/${iso[1]}`;
-  return s;
+  const p = parseIso(s);
+  return p ? `${p.mo}/${p.d}/${yyyy(p.y)}` : s;
 }
 
 // POST a { elevator, report } payload. Builds the filled PDF, saves it to the
@@ -97,9 +97,9 @@ export async function POST(req: Request) {
   let due: string | undefined;
   if (noDueDate(r.condition)) due = "";
   else if (!dueNow.trim()) {
-    const md = dateText.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    const md = parseMdy(dateText);
     const years = /res/i.test(r.cycle) ? 1 : Math.max(1, parseInt(r.cycle, 10) || 1);
-    if (md) due = `${+md[1]}/${+md[1] === 2 && +md[2] === 29 ? 28 : +md[2]}/${+md[3] + years}`; // Feb 29 → Feb 28
+    if (md) due = `${md.mo}/${md.mo === 2 && md.d === 29 ? 28 : md.d}/${md.y + years}`; // Feb 29 → Feb 28
   }
 
   // Flip the dashboard cells and save the PDF to Drive independently, so one

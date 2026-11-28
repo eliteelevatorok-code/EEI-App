@@ -23,6 +23,7 @@ import type { Elevator, AddedViolation } from "@/lib/data";
 import { DEVICE_TYPE_CODE, ENTITY_TYPE_CODE, MACHINE_TYPE_CODE } from "@/lib/formCodes";
 import { TECH } from "@/lib/tech";
 import { FORM_LINES, formLines } from "@/lib/formLines";
+import { addDays, parseDate, type Ymd } from "@/lib/dates";
 
 // Fills Oklahoma DOL's official third-party inspection form
 // (templates/inspection-form.pdf) from one finished report. Field names below are
@@ -81,23 +82,10 @@ const INSPECTOR = {
   license: "40012",
 };
 
-type Ymd = { y: number; mo: number; d: number };
-function parseDate(s?: string): Ymd | null {
-  if (!s) return null;
-  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-  if (m) return { y: +m[1], mo: +m[2], d: +m[3] };
-  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (m) return { y: +m[3], mo: +m[1], d: +m[2] };
-  return null;
-}
 const pad = (n: number) => String(n).padStart(2, "0");
 // The form's formats, as Robert writes them: 10/12/2026 and 10/2028.
 const fmtDate = (o: Ymd) => `${pad(o.mo)}/${pad(o.d)}/${o.y}`;
 const fmtMonthYear = (o: Ymd) => `${pad(o.mo)}/${o.y}`;
-function addDays(o: Ymd, days: number): Ymd {
-  const d = new Date(Date.UTC(o.y, o.mo - 1, o.d + days));
-  return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate() };
-}
 
 export async function fillReport(templateBytes: Uint8Array, p: FinalizePayload): Promise<Uint8Array> {
   const doc = await PDFDocument.load(templateBytes, { updateMetadata: false });
@@ -182,7 +170,7 @@ export async function fillReport(templateBytes: Uint8Array, p: FinalizePayload):
   // this visit
   const temp = r.tempCert === "30 days" || r.tempCert === "60 days";
   const issued = r.certIssue === "Yes";
-  const dt = parseDate(r.date);
+  const dt = r.date ? parseDate(r.date) : null;
   if (dt) {
     text("DATE INSP", fmtDate(dt));
     // Certificate expiry (MO/YEAR): issued → inspection date + cycle years (Res

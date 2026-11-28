@@ -1,4 +1,4 @@
-import { isoToday } from "@/lib/records";
+import { isoToday } from "@/lib/dates";
 
 // Rules for a finished report, checked on the report screen and again by the
 // server when it builds the PDF, so both always agree.

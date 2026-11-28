@@ -8,6 +8,7 @@ import { safetyAnswer } from "@/lib/records";
 import { dueReminders, readReminders } from "@/lib/reminders";
 import { readUnpaid } from "@/lib/payments";
 import { LIMIT } from "@/lib/timeLimit";
+import { addDays, dayNum, dayNumOf, fromDayNum, todayNum } from "@/lib/dates";
 
 // Phone alerts (web push). The signing keys and the scheduler secret live in the
 // dashboard's private Config tab, which only the app's Google robot account can
@@ -97,24 +98,8 @@ async function dropSubscription(row: number): Promise<void> {
 // `key` identifies the item so the same thing isn't announced twice.
 export type AlertItem = { key: string; okla: string; building: string; title: string };
 
-// Today's date in Oklahoma, as a comparable yyyymmdd number.
-function todayNum(): number {
-  const p = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", year: "numeric", month: "numeric", day: "numeric" }).formatToParts(new Date());
-  const get = (t: string) => Number(p.find((x) => x.type === t)?.value);
-  return get("year") * 10000 + get("month") * 100 + get("day");
-}
-// "9/28/2026" or "2026-09-28" → 20260928 (0 if unreadable).
-function dateNum(s: string): number {
-  let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (m) return +m[3] * 10000 + +m[1] * 100 + +m[2];
-  m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-  return m ? +m[1] * 10000 + +m[2] * 100 + +m[3] : 0;
-}
 // yyyymmdd + n days → yyyymmdd.
-function addDaysNum(n: number, days: number): number {
-  const d = new Date(Date.UTC(Math.floor(n / 10000), (Math.floor(n / 100) % 100) - 1, (n % 100) + days));
-  return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
-}
+const addDaysNum = (n: number, days: number) => dayNum(addDays(fromDayNum(n), days));
 
 // "10/3/2026" → "Sat, Oct 3" (short, for a one-line alert).
 function shortDate(n: number): string {
@@ -136,7 +121,7 @@ export async function alertItems(ignoreMaster = false): Promise<AlertItem[]> {
     const add = (key: string, title: string) => out.push({ key, okla, building, title });
     if (visit === "Booked") {
       const trip = cell(r, "tripDay");
-      const when = dateNum(trip);
+      const when = dayNumOf(trip);
       add(
         `inspect:${okla}:${trip}`,
         when === today ? `Inspection today: ${building}` : when ? `Booked ${shortDate(when)}: ${building}` : `Visit booked: ${building}`,
@@ -146,7 +131,7 @@ export async function alertItems(ignoreMaster = false): Promise<AlertItem[]> {
     // The answer was No (no passing test in 12 months) — a person has to decide what happens.
     if (safetyAnswer(cell(r, "safetyTest")) === "No" && visit !== "Inspected") add(`nopass:${okla}`, `No passing safety test: ${building}`);
     // No price → the quote (and later the bill) can't go out. Flag it once it's inside the 60-day window.
-    const dueIn = dateNum(cell(r, "due"));
+    const dueIn = dayNumOf(cell(r, "due"));
     if (!/[1-9]/.test(cell(r, "price")) && cell(r, "quote") !== "Sent" && dueIn && dueIn <= addDaysNum(today, 60)) add(`noprice:${okla}`, `Price missing: ${building}`);
     if (!cell(r, "email") && visit !== "Inspected" && dueIn && dueIn <= addDaysNum(today, 60)) add(`noemail:${okla}`, `Customer email missing: ${building}`);
     if (!cell(r, "due") && visit !== "Inspected" && !cell(r, "lastReport") && !cell(r, "reportFile")) add(`nodue:${okla}`, `Due date missing: ${building}`);
@@ -156,7 +141,7 @@ export async function alertItems(ignoreMaster = false): Promise<AlertItem[]> {
       const done = await finishedReport(r).catch(() => true);
       if (!done) add(`report:${okla}:${cell(r, "tripDay")}`, `Report not finished: ${building}`);
     }
-    const due = dateNum(cell(r, "due"));
+    const due = dayNumOf(cell(r, "due"));
     if (due && due < today && visit !== "Booked" && visit !== "Inspected") add(`overdue:${okla}:${cell(r, "due")}`, `Past due: ${building}`);
   }
   // Bills carried over unpaid when next year's cycle started (lib/payments.ts).
@@ -202,7 +187,6 @@ export async function saveSent(keys: string[], prev: Sent): Promise<void> {
   if (same) return;
   await writeConfig(SENT, JSON.stringify({ day, keys }));
 }
-export { todayNum };
 
 // ---- when the automation can't finish a step for one elevator ----
 // The Make automation skips that elevator (every other one keeps going) and

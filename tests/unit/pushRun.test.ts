@@ -5,9 +5,9 @@ const push = vi.hoisted(() => ({
   readSent: vi.fn(),
   saveSent: vi.fn(),
   sendAlert: vi.fn(),
-  todayNum: () => 20261128,
 }));
 vi.mock("@/lib/push", () => push);
+vi.mock("@/lib/dates", () => ({ todayNum: () => 20261128 }));
 vi.mock("@/lib/schedulerKey", () => ({ rejectUnlessScheduler: async () => null }));
 vi.mock("@/lib/reminders", () => ({ dropReminders: vi.fn() }));
 vi.mock("@/lib/booking", () => ({ syncBookings: vi.fn() }));

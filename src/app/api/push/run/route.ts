@@ -1,4 +1,5 @@
-import { alertItems, readSent, saveSent, sendAlert, todayNum, type AlertItem } from "@/lib/push";
+import { todayNum } from "@/lib/dates";
+import { alertItems, readSent, saveSent, sendAlert, type AlertItem } from "@/lib/push";
 import { rejectUnlessScheduler } from "@/lib/schedulerKey";
 import { dropReminders } from "@/lib/reminders";
 import { syncBookings } from "@/lib/booking";

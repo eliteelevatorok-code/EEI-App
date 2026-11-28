@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button, Field, Notice, PublicPage } from "@/components/ui";
-import { APRIL, checkSafetyDate, WHERE_TO_FIND, isoToday, safetyAnswer, toIsoDate } from "@/lib/records";
+import { isoToday } from "@/lib/dates";
+import { APRIL, checkSafetyDate, WHERE_TO_FIND, safetyAnswer, toIsoDate } from "@/lib/records";
 import { MAINT_CLOSED } from "@/lib/oldLinks";
 import { logEvent, startPageLog } from "@/lib/pageLog";
 import { call, postJson } from "@/lib/net";
