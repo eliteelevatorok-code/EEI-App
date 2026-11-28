@@ -284,7 +284,8 @@ export function LifecycleEditor({
     setBusy(true);
     setErr("");
     try {
-      await postJson("/api/lifecycle", { row, okla, col: stage.col, value: choice });
+      // from: what this screen showed — refused if another tab changed it meanwhile.
+      await postJson("/api/lifecycle", { row, okla, col: stage.col, value: choice, from: stage.value });
       buzz();
       onSaved(choice);
     } catch (e) {
@@ -566,7 +567,8 @@ export function TechEditor({ elevator, onClose, onSaved }: { elevator: Elevator;
     setBusy(true);
     setErr("");
     try {
-      await postJson("/api/details", { row: elevator.row, okla: elevator.okla, values: changed });
+      const from = Object.fromEntries(Object.keys(changed).map((k) => [k, start[k as TechKey]]));
+      await postJson("/api/details", { row: elevator.row, okla: elevator.okla, values: changed, from });
       buzz();
       onSaved({ ...elevator, carried: carriedFromForm(v) });
       void refreshRoster();

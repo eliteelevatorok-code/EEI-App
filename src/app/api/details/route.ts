@@ -1,5 +1,5 @@
 import { setTechDetails } from "@/lib/roster";
-import { NoSuchRow, requireElevatorRow } from "@/lib/sheet";
+import { NoSuchRow, cell, readRow, requireElevatorRow } from "@/lib/sheet";
 import { BASIC_KEYS, TECH_KEYS, type BasicKey, type TechKey } from "@/lib/tech";
 import { LayoutError } from "@/lib/layout";
 
@@ -10,12 +10,14 @@ export const runtime = "nodejs";
 // "fill in what's missing"). Login required. Only the known detail fields plus
 // the customer basics the form prints (contact, phone, email, city); short
 // text; the OK # is required so a moved row can't receive another elevator's
-// details.
+// details. `from` (optional): what the screen showed for each field being
+// changed; if any differs on the sheet now (edited in another tab or by hand),
+// nothing is saved (409) — no silent overwrite of someone else's edit.
 type Key = TechKey | BasicKey;
 const ALLOWED: Key[] = [...TECH_KEYS, ...BASIC_KEYS];
 
 export async function POST(req: Request) {
-  let body: { row?: number; okla?: string; values?: Record<string, unknown> };
+  let body: { row?: number; okla?: string; values?: Record<string, unknown>; from?: Record<string, unknown> };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -31,6 +33,13 @@ export async function POST(req: Request) {
   if (!Object.keys(values).length) return Response.json({ error: "Nothing to save" }, { status: 400 });
   try {
     const row = await requireElevatorRow(body.row as number, okla);
+    if (body.from && typeof body.from === "object") {
+      const r = await readRow(row);
+      const moved = (Object.keys(values) as Key[]).filter((k) => k in body.from! && cell(r, k) !== String(body.from![k] ?? "").trim());
+      if (moved.length) {
+        return Response.json({ error: `Changed somewhere else since this screen loaded (${moved.join(", ")}). Nothing was saved — refresh and try again.` }, { status: 409 });
+      }
+    }
     await setTechDetails(row, values);
     return Response.json({ ok: true });
   } catch (err) {
