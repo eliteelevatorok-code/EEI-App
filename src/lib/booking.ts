@@ -51,11 +51,15 @@ function canBook(r: Row, madeAt: number): boolean {
 
 // Emails compare without case or stray spaces (a hand-typed " Pat@X.com" matched nothing).
 const normEmail = (e: string) => e.trim().toLowerCase();
+// The Customer email cell may hold a list ("a@x.com, b@y.com" — the forms allow
+// it); a booking by ANY of them counts.
+const rowEmails = (r: Row) => cell(r, "email").split(/[,;]/).map(normEmail).filter(Boolean);
+const sharesEmail = (r: Row, emails: Set<string>) => rowEmails(r).some((e) => emails.has(e));
 
 // Why a booking found no elevator — for the phone alert.
 function whyNotPlaced(rows: Row[], people: { email: string; code: string }[], madeAt: number): string {
   const emails = new Set(people.map((p) => normEmail(p.email)).filter(Boolean));
-  const mine = rows.filter((r) => cell(r, "okla") && (people.some((p) => p.code && p.code === cell(r, "token")) || emails.has(normEmail(cell(r, "email")))));
+  const mine = rows.filter((r) => cell(r, "okla") && (people.some((p) => p.code && p.code === cell(r, "token")) || sharesEmail(r, emails)));
   if (!mine.length) return "no elevator on the dashboard has that customer's email";
   if (mine.some((r) => ["Booked", "Inspected"].includes(cell(r, "visit")))) return `${cell(mine[0], "building")} already has its visit booked or done`;
   if (mine.every((r) => cell(r, "scheduling") !== "Sent")) return `${cell(mine[0], "building")} hasn't had this year's scheduling email`;
@@ -73,11 +77,11 @@ function matchRows(rows: Row[], people: { email: string; code: string }[], madeA
   let hit = rows.findIndex((r) => ok(r) && people.some((p) => p.code && p.code === cell(r, "token")));
   if (hit === -1) {
     const emails = new Set(people.map((p) => normEmail(p.email)).filter(Boolean));
-    hit = rows.findIndex((r) => ok(r) && emails.has(normEmail(cell(r, "email"))));
+    hit = rows.findIndex((r) => ok(r) && sharesEmail(r, emails));
   }
   if (hit === -1) return [];
   const h = rows[hit];
-  const same = (r: Row) => ok(r) && normEmail(cell(r, "email")) === normEmail(cell(h, "email")) && cell(r, "building") === cell(h, "building");
+  const same = (r: Row) => ok(r) && sharesEmail(r, new Set(rowEmails(h))) && cell(r, "building") === cell(h, "building");
   return rows.map((r, i) => (i === hit || same(r) ? i : -1)).filter((i) => i !== -1);
 }
 

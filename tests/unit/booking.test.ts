@@ -73,6 +73,12 @@ describe("Calendly sync never drops a booking silently", () => {
     expect((await syncBookings()).booked).toEqual(["990001"]);
     expect(m.alerts).toEqual([]);
   });
+  it("a Customer email cell holding a list matches any address in it", async () => {
+    m.rows = [row({ email: "office@example.com, Pat@example.com" })];
+    m.active = [event("ev6")];
+    m.people.ev6 = [person("pat@example.com")];
+    expect((await syncBookings()).booked).toEqual(["990001"]);
+  });
   it("a cancellation alerts the phone from whichever sync finds it", async () => {
     m.rows = [row({ visit: "Booked", bookingEvent: "ev4", tripDay: "12/3/2026" })];
     m.canceled = [event("ev4")];
