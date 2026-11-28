@@ -30,6 +30,7 @@ const isPublic = createRouteMatcher([
   "/not-authorized",
   "/privacy",
   "/terms",
+  "/robots.txt", // tells search engines to stay out — they must be able to read it
   "/po",
   "/api/po",
   "/maint",

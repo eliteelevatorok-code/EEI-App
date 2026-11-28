@@ -7,6 +7,15 @@ import { TOOLS } from "@/lib/assistant/tools";
 // app has no screen or endpoint that accepts it, and it never leaves the server.
 
 export const MODEL = process.env.ASSISTANT_MODEL ?? "claude-sonnet-5-5";
+// If Anthropic retires that model, the assistant switches (once, then remembers)
+// to ASSISTANT_FALLBACK_MODEL, or else the newest Sonnet Anthropic lists, so a
+// retirement notice nobody saw can't silently switch the assistant off.
+let activeModel = MODEL;
+export const currentModel = () => activeModel;
+export function _resetModelForTests() { activeModel = MODEL; }
+// The longest one answer may take; the route passes its own deadline so all the
+// back-and-forth rounds together fit inside the server's 60-second limit.
+export const CALL_TIMEOUT_MS = 45_000;
 // Local testing only: point at a stand-in server with a stand-in key, so the
 // loop can be exercised without a real Anthropic account. Ignored on the live site.
 const DEV = process.env.NODE_ENV !== "production";
@@ -50,13 +59,32 @@ export class AssistantError extends Error {}
 export class BadChatError extends AssistantError {}
 
 // `looking`: the elevator the person has open in the app, if any.
-export async function callClaude(messages: Msg[], looking?: string): Promise<{ content: Block[]; stop_reason: string }> {
+// The configured model doesn't exist (any more) — Anthropic answers 404, or 400 naming the model.
+function modelGone(status: number, detail: string): boolean {
+  return status === 404 || (status === 400 && /model/i.test(detail) && /not.?found|does not exist|invalid|deprecated|retired/i.test(detail));
+}
+
+async function pickFallback(key: string, gone: string): Promise<string | null> {
+  const env = process.env.ASSISTANT_FALLBACK_MODEL;
+  if (env && env !== gone) return env;
+  try {
+    const res = await fetch(`${API_BASE}/v1/models?limit=50`, { headers: { "x-api-key": key, "anthropic-version": "2023-06-01" }, signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) return null;
+    const ids = (((await res.json()) as { data?: { id: string }[] }).data ?? []).map((m) => m.id).filter((id) => id !== gone);
+    // Anthropic lists the newest models first.
+    return ids.find((id) => /sonnet/i.test(id)) ?? ids[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function callClaude(messages: Msg[], looking?: string, deadline?: number): Promise<{ content: Block[]; stop_reason: string }> {
   const key = await getKey();
   if (!key) throw new AssistantError("The assistant isn't connected yet — the Anthropic key hasn't been added to the app's Vercel settings.");
   const today = new Date().toLocaleDateString("en-US", { timeZone: "America/Chicago", weekday: "long", year: "numeric", month: "long", day: "numeric" });
 
-  const body = JSON.stringify({
-    model: MODEL,
+  const body = (model: string) => JSON.stringify({
+    model,
     max_tokens: 1500,
     // The instructions + tool list are the same every time → cached (the
     // cache mark on the first block covers the tools too, which come before it).
@@ -68,19 +96,40 @@ export async function callClaude(messages: Msg[], looking?: string): Promise<{ c
     messages,
   });
 
-  // One retry when Anthropic is briefly busy (429 / 529 / 5xx).
+  const end = Math.min(deadline ?? Infinity, Date.now() + CALL_TIMEOUT_MS);
+  // One retry when Anthropic is briefly busy (429 / 529 / 5xx); one switch to a
+  // fallback model when the configured one is gone.
+  let switched = false;
   for (let attempt = 0; ; attempt++) {
-    const res = await fetch(`${API_BASE}/v1/messages`, {
-      method: "POST",
-      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body,
-    });
+    let res: Response;
+    try {
+      res = await fetch(`${API_BASE}/v1/messages`, {
+        method: "POST",
+        headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+        body: body(activeModel),
+        signal: AbortSignal.timeout(Math.max(1_000, end - Date.now())),
+      });
+    } catch (e) {
+      if ((e as Error)?.name === "TimeoutError" || (e as Error)?.name === "AbortError") {
+        throw new AssistantError("Anthropic took too long to answer — try again, or ask something shorter.");
+      }
+      throw new AssistantError("Couldn't reach Anthropic — check the connection and try again.");
+    }
     if (res.ok) return (await res.json()) as { content: Block[]; stop_reason: string };
-    if (attempt === 0 && (res.status === 429 || res.status >= 500)) {
+    if (attempt === 0 && (res.status === 429 || res.status >= 500) && end - Date.now() > 3_000) {
       await new Promise((r) => setTimeout(r, 1500));
       continue;
     }
     const detail = ((await res.json().catch(() => ({}))) as { error?: { message?: string } }).error?.message ?? "";
+    if (!switched && modelGone(res.status, detail)) {
+      const next = await pickFallback(key, activeModel);
+      if (next) {
+        console.error(`[assistant] model ${activeModel} unavailable (${res.status}); switching to ${next}. Set ASSISTANT_MODEL to keep it.`);
+        activeModel = next;
+        switched = true;
+        continue;
+      }
+    }
     if (res.status === 401) throw new AssistantError("Anthropic didn't accept the saved key — check the key in the app's Vercel settings.");
     if (/credit balance/i.test(detail)) throw new AssistantError("Your Anthropic account is out of credit. Add credit at console.anthropic.com (Billing), then try again.");
     if (res.status === 429) throw new AssistantError("Anthropic says we're over the rate or spending limit. Try again in a minute, or check your Anthropic plan.");

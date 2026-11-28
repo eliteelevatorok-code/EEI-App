@@ -9,10 +9,20 @@ import "./globals.css";
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://eeireports.sbs"),
   title: "EEI Field Reports",
   description: "Elite Elevator Inspections — field report and dashboard control.",
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/favicon-32-eei.png" },
+  icons: { icon: "/favicon-32-eei.png", apple: "/icon-192-eei.png" },
+  // Private business app: keep it out of search results.
+  robots: { index: false, follow: false },
+  // What a pasted link shows in a text or email preview.
+  openGraph: {
+    title: "EEI Field Reports",
+    description: "Elite Elevator Inspections",
+    siteName: "Elite Elevator Inspections",
+    images: [{ url: "/icon-512-eei.png", width: 512, height: 512, alt: "Elite Elevator Inspections" }],
+  },
 };
 
 export const viewport: Viewport = {
