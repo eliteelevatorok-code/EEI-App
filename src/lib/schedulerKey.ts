@@ -10,8 +10,10 @@ import { getPushConfig } from "@/lib/push";
 // Returns a 403 response to send back when the key is wrong, or null when it's good.
 export async function rejectUnlessScheduler(req: Request): Promise<Response | null> {
   const key = req.headers.get("x-scheduler-key") ?? "";
-  const { runSecret } = await getPushConfig();
-  if (!runSecret || !sameSecret(key, runSecret)) return Response.json({ error: "forbidden" }, { status: 403 });
+  const { runSecret, runSecretNext } = await getPushConfig();
+  // During a key rotation the next key is accepted too (both compared, always).
+  const ok = !!key && [runSecret, runSecretNext].filter(Boolean).map((s) => sameSecret(key, s)).includes(true);
+  if (!runSecret || !ok) return Response.json({ error: "forbidden" }, { status: 403 });
   return null;
 }
 

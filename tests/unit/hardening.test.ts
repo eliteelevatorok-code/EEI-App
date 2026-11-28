@@ -94,3 +94,30 @@ describe("security headers", () => {
     expect(robots.rules).toEqual([{ userAgent: "*", disallow: "/" }]);
   });
 });
+
+describe("scheduler key rotation", () => {
+  beforeEach(() => vi.resetModules());
+  afterEach(() => vi.doUnmock("@/lib/push"));
+  const withKeys = async (runSecret: string, runSecretNext: string) => {
+    vi.doMock("@/lib/push", () => ({ getPushConfig: async () => ({ runSecret, runSecretNext }) }));
+    const { rejectUnlessScheduler } = await import("@/lib/schedulerKey");
+    return (key: string) => rejectUnlessScheduler(new Request("http://x/api/push/run", { headers: key ? { "x-scheduler-key": key } : {} }));
+  };
+  it("without a rotation, only the current key works", async () => {
+    const check = await withKeys("current-key", "");
+    expect(await check("current-key")).toBeNull();
+    expect((await check("other"))?.status).toBe(403);
+    expect((await check(""))?.status).toBe(403);
+  });
+  it("during a rotation both the current and the next key work, nothing else", async () => {
+    const check = await withKeys("current-key", "next-key");
+    expect(await check("current-key")).toBeNull();
+    expect(await check("next-key")).toBeNull();
+    expect((await check("other"))?.status).toBe(403);
+    expect((await check(""))?.status).toBe(403);
+  });
+  it("a next key alone (current blank) never opens the door", async () => {
+    const check = await withKeys("", "next-key");
+    expect((await check("next-key"))?.status).toBe(403);
+  });
+});
