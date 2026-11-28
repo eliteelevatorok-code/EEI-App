@@ -2,6 +2,7 @@ import { cell, readRow, writeRow } from "@/lib/sheet";
 import { createInvoice, getInvoiceBalance, isSandbox, sendInvoice } from "@/lib/quickbooks";
 import { isMasterOn, isRowPaused } from "@/lib/switches";
 import { sendProblemAlert } from "@/lib/push";
+import { moneyHint, parseMoney } from "@/lib/money";
 
 // The billing steps the Make automation triggers (via /api/invoice/run):
 //
@@ -15,11 +16,6 @@ import { sendProblemAlert } from "@/lib/push";
 // In production QuickBooks also emails its own official invoice; in the sandbox
 // it can't, so testing relies on the /pay link in Make's invoice email instead.
 
-// Turn "$1,175.50" or "175" into a number. Returns 0 if it can't be read.
-function parsePrice(raw: string): number {
-  const n = Number(raw.replace(/[^0-9.]/g, ""));
-  return Number.isFinite(n) ? n : 0;
-}
 
 // Read one row, but only if the switches allow acting on it. Otherwise say why
 // (the real reason — master switch, this elevator paused, or no elevator there).
@@ -46,9 +42,15 @@ export async function invoiceRow(row: number): Promise<InvoiceResult> {
   // status, and last year's invoice id may still be sitting in its column.
   if (cell(r, "invoice") === "Sent") return { invoiced: false, skipped: "already invoiced" };
   const email = cell(r, "email");
-  const amount = parsePrice(cell(r, "price"));
+  const price = cell(r, "price");
+  const amount = parseMoney(price);
   if (!email) return { invoiced: false, skipped: "no customer email on the row" };
-  if (!(amount > 0)) return { invoiced: false, skipped: "no usable price on the row" };
+  if (price && amount === null) {
+    // Never guess at a bill: hold it and tell Robert once (a typed "350 x2" used to bill $3,502).
+    await sendProblemAlert(cell(r, "okla"), cell(r, "building"), "the invoice", moneyHint(price)).catch(() => {});
+    return { invoiced: false, skipped: "price isn't a plain amount" };
+  }
+  if (!(amount && amount > 0)) return { invoiced: false, skipped: "no usable price on the row" };
 
   const building = cell(r, "building");
   const po = cell(r, "poNumber");

@@ -7,6 +7,7 @@ import { safetyAnswer } from "@/lib/records";
 import { TECH, type BasicKey, type TechKey } from "@/lib/tech";
 import { isRowPaused } from "@/lib/switches";
 import { parseDate, toMonthYear } from "@/lib/dates";
+import { sameOkla } from "@/lib/fields";
 
 // Reading elevators off the dashboard for the phone app, and the few writes the
 // app makes when an elevator is added or a report is finished.
@@ -114,7 +115,8 @@ export async function loadRoster(): Promise<Account[]> {
 
 // The sheet row for an OK #, or null if it isn't on the dashboard.
 export async function findRowByOkla(okla: string): Promise<number | null> {
-  const i = (await readRows()).findIndex((r) => cell(r, "okla") === okla.trim());
+  // "0990001" finds 990001 too, so a leading zero can't create a second row for one elevator.
+  const i = (await readRows()).findIndex((r) => sameOkla(cell(r, "okla"), okla));
   return i === -1 ? null : FIRST_ROW + i;
 }
 
