@@ -1,6 +1,6 @@
 import { appendElevator, findRowByOkla, type NewElevatorInput } from "@/lib/roster";
 import { TECH_KEYS } from "@/lib/tech";
-import { moneyHint, parseMoney } from "@/lib/money";
+import { firstProblem } from "@/lib/fields";
 
 export const runtime = "nodejs";
 
@@ -26,7 +26,9 @@ export async function POST(req: Request) {
   // Build a clean, string-only, length-capped record.
   const clean = {} as NewElevatorInput;
   for (const k of FIELDS) clean[k] = String(body[k] ?? "").slice(0, 200).trim();
-  if (clean.price && parseMoney(clean.price) === null) return Response.json({ error: moneyHint(clean.price) }, { status: 400 });
+  // Same field rules as the assistant and the step editor (src/lib/fields.ts).
+  const problem = firstProblem(clean);
+  if (problem) return Response.json({ error: problem }, { status: 400 });
 
   try {
     // One row per OK #: a second row with the same number would confuse every lookup.
