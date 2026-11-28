@@ -58,4 +58,13 @@ npm install
 npm run dev      # http://localhost:3000
 npm run build    # production build check
 npm run lint
+npm test         # unit tests
+npx tsc --noEmit # type check
 ```
+
+## Operations
+
+**[docs/ops-runbook.md](docs/ops-runbook.md)** covers rolling back a bad deploy (Vercel Instant
+Rollback), backups and restoring the dashboard, rotating the scheduler key and other keys,
+staging, monitoring, and spend caps. Proposed extra CI checks: [docs/ci-proposal.yml](docs/ci-proposal.yml).
+Secret scanning: `gitleaks git .` (settings in `.gitleaks.toml`).

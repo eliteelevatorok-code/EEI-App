@@ -1,0 +1,45 @@
+# PROPOSED GitHub Actions workflow — NOT active. (Changing .github/workflows needs
+# the GitHub "workflow" permission and Robert/Stephen's yes.) To turn it on, copy
+# this file to .github/workflows/checks.yml in a PR.
+#
+# What it adds to the existing "Phone tests" workflow (which only builds and taps
+# through on a simulated phone):
+#   - unit tests (vitest), type check, lint
+#   - npm audit of what ships (fails on high/critical in production dependencies)
+#   - a secret scan of every new commit (gitleaks)
+# All run without any real keys and touch nothing outside the test machine.
+name: Checks
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 13 * * 1" # Mondays 7-8am Oklahoma time: catches new advisories with no push
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # full history for the secret scan
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Unit tests
+        run: npx vitest run
+      - name: Type check
+        run: npx tsc --noEmit
+      - name: Lint
+        run: npx eslint .
+      - name: Dependency audit (what ships to Vercel)
+        run: npm audit --omit=dev --audit-level=high
+      - name: Dependency audit (dev tools, report only)
+        run: npm audit || true
+      - name: Secret scan (gitleaks binary; the gitleaks Action needs a paid license for org repos)
+        run: |
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz | tar -xz gitleaks
+          ./gitleaks git --no-banner --redact --exit-code 1 .

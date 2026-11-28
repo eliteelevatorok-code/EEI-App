@@ -1,0 +1,13 @@
+# Secret-scan settings (gitleaks). The default rules, minus the made-up Clerk keys
+# the test builds use on purpose (clerk.example.com / "dummy"): they unlock
+# nothing. Never add a real key here — rotate it instead (docs/ops-runbook.md).
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake Clerk keys for test builds"
+regexTarget = "line"
+regexes = [
+  '''pk_live_Y2xlcmsuZXhhbXBsZS5jb20k''',
+  '''sk_live_dummy''',
+]
