@@ -1,3 +1,4 @@
+import { isVercelPreview } from "@/lib/dashboard";
 import { LIMIT, timedFetch } from "@/lib/timeLimit";
 // Calendly — the booking page in the scheduling email. Robert kept Calendly
 // (it syncs with his Google Calendar); the app only talks to it to:
@@ -87,6 +88,8 @@ export async function updateEventType(
   eventType: CalEventType,
   changes: { name?: string; duration?: number; description?: string; locations?: CalLocation[] },
 ): Promise<void> {
+  // CALENDLY_TOKEN is a Vercel env var shared with production.
+  if (isVercelPreview()) throw new Error("Preview deployments don't change the live Calendly schedule.");
   await cal(eventType.uri, { method: "PATCH", body: changes });
 }
 // The event type the scheduling email links to.
@@ -120,6 +123,7 @@ export async function getAvailability(eventType: CalEventType): Promise<CalAvail
 }
 // Replaces ALL rules of the event type — always start from getAvailability().
 export async function setAvailability(eventType: CalEventType, a: { timezone: string; rules: CalRule[] }): Promise<void> {
+  if (isVercelPreview()) throw new Error("Preview deployments don't change the live Calendly schedule.");
   await cal(`/event_type_availability_schedules?event_type=${encodeURIComponent(eventType.uri)}`, {
     method: "PATCH",
     body: { availability_rule: { timezone: a.timezone, rules: a.rules } },

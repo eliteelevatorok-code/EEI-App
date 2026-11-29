@@ -86,12 +86,14 @@ the Config tab. QuickBooks: disconnect and reconnect in the app's settings.
 
 ## Staging: try changes without the live sheet
 
-Every PR gets a Vercel **preview** deployment. Previews use the **live** sheet unless
-`NEXT_PUBLIC_DASHBOARD_SHEET_ID` is set for the *Preview* environment.
-**Recommended setting:** Vercel → Settings → Environment Variables → add
-`NEXT_PUBLIC_DASHBOARD_SHEET_ID` = the sandbox sheet id, **Preview only**. Also keep the
-QuickBooks connection in the sandbox sheet's Config on QuickBooks *sandbox*. The test rig
-(`tests/rig/run.sh`) is the full offline staging: fake Google, QuickBooks, Calendly and phones.
+Every PR gets a Vercel **preview** deployment. The app always points previews at the
+**sandbox** sheet (`SANDBOX_DASHBOARD_ID` in `src/lib/dashboard.ts`), even if
+`NEXT_PUBLIC_DASHBOARD_SHEET_ID` is unset or still has the live id. Production and
+local are unchanged: they use that env var if set, otherwise the live dashboard.
+Previews also refuse to write to the live Drive Reports folder, change the live
+Calendly schedule, or use the real QuickBooks company. Keep the sandbox sheet's
+Config on QuickBooks *sandbox*. The test rig (`tests/rig/run.sh`) is the full
+offline staging: fake Google, QuickBooks, Calendly and phones.
 
 ## Monitoring and alerts
 
