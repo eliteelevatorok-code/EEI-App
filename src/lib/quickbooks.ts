@@ -1,4 +1,5 @@
 import { readConfig, writeConfig } from "@/lib/config";
+import { isVercelPreview } from "@/lib/dashboard";
 import { LIMIT, timedFetch } from "@/lib/timeLimit";
 import { appendRow } from "@/lib/google";
 import { seal, unseal } from "@/lib/secretBox";
@@ -83,7 +84,9 @@ async function qbSetup(): Promise<Setup> {
       return "";
     }
   };
-  if (g("qbClientId") && g("qbRealRefreshToken") && g("qbRealmId")) {
+  // A copied sandbox Config can still hold the real company's keys. Previews
+  // always use the test company (or no company) so they can't bill live.
+  if (g("qbClientId") && g("qbRealRefreshToken") && g("qbRealmId") && !isVercelPreview()) {
     return {
       real: true,
       base: REAL_BASE,
@@ -139,6 +142,7 @@ export async function qbStatus(): Promise<{ real: boolean; haveKeys: boolean; re
 // uses it. Test company (`test`): replaces the test company's sign-in — used to
 // test connecting, disconnecting and reconnecting without touching real books.
 export async function finishConnect(code: string, realmId: string, redirectUri: string, test = false): Promise<void> {
+  if (!test && isVercelPreview()) throw new Error("Preview deployments don't connect the real QuickBooks company.");
   const k = await connectKeys(test);
   if (!k.clientId || !k.clientSecret) throw new Error(`QuickBooks ${test ? "development" : "production"} keys are missing from Config`);
   const res = await timedFetch((await endpoints(!test)).token, {

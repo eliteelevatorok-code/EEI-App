@@ -1,4 +1,4 @@
-import { DASHBOARD_ID } from "@/lib/dashboard";
+import { DASHBOARD_ID, isVercelPreview } from "@/lib/dashboard";
 import { GoogleAuth, OAuth2Client } from "google-auth-library";
 import { readFileSync } from "node:fs";
 import { readConfig } from "@/lib/config";
@@ -260,6 +260,9 @@ export async function uploadFile(
   mimeType = "application/pdf",
   account?: string,
 ): Promise<string> {
+  // This folder is the live Reports folder. A preview must not write there
+  // (the Drive sign-in can still come from a shared Vercel token).
+  if (isVercelPreview()) throw new Error("Preview deployments don't save files to the live Drive folder.");
   const client = await driveOwner();
   const parent = account ? await findOrCreateFolder(account, REPORTS_FOLDER_ID) : REPORTS_FOLDER_ID;
   const boundary = "eei" + Date.now().toString(16);
@@ -293,6 +296,7 @@ export function saveFileReplacing(name: string, bytes: Uint8Array, mimeType: str
 }
 
 async function replaceOrUpload(name: string, bytes: Uint8Array, mimeType: string, account?: string): Promise<string> {
+  if (isVercelPreview()) throw new Error("Preview deployments don't save files to the live Drive folder.");
   const client = await driveOwner();
   const parent = account ? await findOrCreateFolder(account, REPORTS_FOLDER_ID) : REPORTS_FOLDER_ID;
   const q = `trashed=false and '${parent}' in parents and name='${name.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
