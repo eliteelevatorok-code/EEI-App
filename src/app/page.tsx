@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { patchElevator } from "@/lib/roster-store";
+import { dropElevator, patchElevator, refreshRoster } from "@/lib/roster-store";
 import { useClerk } from "@clerk/nextjs";
 import { type Elevator } from "@/lib/data";
 import { AssistantButton } from "@/components/Assistant";
@@ -135,6 +135,11 @@ function App() {
         backLabel={TAB_LABEL[tab]}
         onBack={() => to("tabs")}
         onStartReport={() => to("report")}
+        onRemoved={() => {
+          dropElevator(live.okla);
+          to("tabs");
+          void refreshRoster();
+        }}
       />
     );
   } else if (stage === "report" && selected) {

@@ -84,3 +84,14 @@ export function patchElevator(e: Elevator) {
   save(next);
   set({ ...getRoster(), accounts: next });
 }
+
+// After an elevator is archived, take it out of the phone's list right away.
+export function dropElevator(okla: string) {
+  const cur = getRoster().accounts;
+  if (!cur) return;
+  const next = cur
+    .map((a) => ({ ...a, units: a.units.filter((u) => u.okla !== okla) }))
+    .filter((a) => a.units.length);
+  save(next);
+  set({ ...getRoster(), accounts: next });
+}
