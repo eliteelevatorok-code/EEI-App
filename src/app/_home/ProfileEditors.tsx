@@ -407,6 +407,7 @@ export function nextSteps(
   e: Elevator,
   onStartReport: () => void,
   onEnterSafety: () => void,
+  onEditDetails?: () => void,
 ): NextStep[] {
   const out: NextStep[] = [];
   const visit = stage(e, "visit");
@@ -475,22 +476,25 @@ export function nextSteps(
   if (!hasSheetPrice(e) && stage(e, "quote") !== "Sent" && (daysUntil(e.due) ?? 999) <= 60) {
     out.push({
       title: "Price missing",
-      text: `There's no price on this elevator, so the ${e.moneyPath === "Invoice only" ? "bill" : "quote"} can't go out. Ask the assistant to set it (it prices by type and floors), or fill it in on the dashboard.`,
-      actions: [],
+      text: `There's no price on this elevator, so the ${e.moneyPath === "Invoice only" ? "bill" : "quote"} can't go out. Add it under Edit details.`,
+      actions: onEditDetails ? [{ label: "Edit details", onClick: onEditDetails }] : [],
     });
   }
   if (emailMissing(e)) {
     out.push({
       title: "Customer email missing",
-      text: "Every step (heads-up, quote, scheduling, report, bill) is an email, so nothing can go out until there's an email. Ask the assistant to add it, or fill it in on the dashboard.",
-      actions: phoneCall("Call customer", e.phone),
+      text: "Every step (heads-up, quote, scheduling, report, bill) is an email, so nothing can go out until there's an email. Add it under Edit details.",
+      actions: [
+        ...(onEditDetails ? [{ label: "Edit details", onClick: onEditDetails }] : []),
+        ...phoneCall("Call customer", e.phone),
+      ],
     });
   }
   if (dueMissing(e)) {
     out.push({
       title: "Due date missing",
-      text: "With no due date the yearly emails never start. Ask the assistant to set it, or fill it in on the dashboard.",
-      actions: [],
+      text: "With no due date the yearly emails never start. Add it under Edit details.",
+      actions: onEditDetails ? [{ label: "Edit details", onClick: onEditDetails }] : [],
     });
   }
   const d = daysUntil(e.due);
@@ -699,6 +703,162 @@ export function MissingDetailsSheet({
           />
         ))}
         <TechFields values={v} only={techOnly} onChange={(k, val) => setV((p) => ({ ...p, [k]: val }))} />
+      </div>
+      {err && <p className="mt-3 text-sm font-semibold text-danger">{err}</p>}
+      <div className="mt-5 flex flex-col gap-2.5">
+        <Button full onClick={save} disabled={busy}>
+          {busy ? "Saving…" : "Save"}
+        </Button>
+        <Button variant="secondary" full onClick={onClose}>
+          Cancel
+        </Button>
+      </div>
+    </Sheet>
+  );
+}
+
+// Edit contact, maintenance, billing, location, due date, notes and PO # —
+// the fields people used to have to change on the dashboard sheet.
+const TYPES = [
+  "Elevator (Traction)",
+  "Elevator (Hydraulic)",
+  "Escalator",
+  "Moving Walk",
+  "Wheelchair/Platform Lift",
+];
+const MONEY_PATHS = ["Quote to PO to invoice", "Invoice only"];
+const CYCLE_CHIPS = ["1 yr", "2 yr", "3 yr", "Res"];
+
+export function DetailsEditor({ elevator, onClose, onSaved }: { elevator: Elevator; onClose: () => void; onSaved: (e: Elevator) => void }) {
+  const start = {
+    account: elevator.account ?? "",
+    contact: elevator.contact ?? "",
+    phone: elevator.phone ?? "",
+    email: elevator.email ?? "",
+    maintCo: elevator.maintCo ?? "",
+    maintContact: elevator.maintContact ?? "",
+    maintEmail: elevator.maintEmail ?? "",
+    maintPhone: elevator.maintPhone ?? "",
+    city: elevator.city ?? "",
+    area: elevator.area ?? "",
+    type: elevator.type ?? "",
+    floors: elevator.floors ? String(elevator.floors) : "",
+    cycle: /res/i.test(elevator.cycle) ? "Res" : elevator.cycle ? `${elevator.cycle} yr`.replace(/ yr yr$/, " yr") : "",
+    price: elevator.price ?? "",
+    moneyPath: elevator.moneyPath ?? "",
+    due: elevator.due ?? "",
+    notes: elevator.notes ?? "",
+    poNumber: elevator.poNumber ?? "",
+  };
+  const [v, setV] = useState(start);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
+  const set = (k: keyof typeof start, val: string) => {
+    setV((p) => ({ ...p, [k]: val }));
+    setFieldErr((p) => {
+      if (!p[k]) return p;
+      const n = { ...p };
+      delete n[k];
+      return n;
+    });
+  };
+
+  async function save() {
+    if (elevator.row == null) return setErr("This elevator has no saved row yet.");
+    const problems = fieldProblems(v);
+    if (Object.keys(problems).length) {
+      setFieldErr(problems);
+      setErr(Object.values(problems)[0]);
+      scrollToField(`field-${Object.keys(problems)[0]}`);
+      return;
+    }
+    const values = Object.fromEntries(
+      (Object.keys(v) as (keyof typeof start)[]).filter((k) => v[k] !== start[k]).map((k) => [k, v[k]]),
+    );
+    if (!Object.keys(values).length) return onClose();
+    setBusy(true);
+    setErr("");
+    setFieldErr({});
+    try {
+      const from = Object.fromEntries(Object.keys(values).map((k) => [k, start[k as keyof typeof start]]));
+      await postJson("/api/elevators/update", { row: elevator.row, okla: elevator.okla, values, from });
+      buzz();
+      const floors = parseInt(v.floors, 10) || 0;
+      const cycleNum = /res/i.test(v.cycle) ? "Res" : (v.cycle.match(/\d/)?.[0] ?? elevator.cycle);
+      onSaved({
+        ...elevator,
+        account: v.account,
+        contact: v.contact,
+        phone: v.phone,
+        email: v.email,
+        maintCo: v.maintCo,
+        maintContact: v.maintContact,
+        maintEmail: v.maintEmail,
+        maintPhone: v.maintPhone,
+        city: v.city,
+        area: v.area,
+        type: v.type,
+        floors,
+        cycle: cycleNum,
+        price: v.price,
+        moneyPath: v.moneyPath,
+        due: v.due,
+        notes: v.notes,
+        poNumber: v.poNumber,
+      });
+      void refreshRoster();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Save failed");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet onClose={onClose}>
+      <h3 className="text-[21px] font-bold tracking-tight">Edit details</h3>
+      <p className="mt-1 text-sm text-ink-3">{elevator.building} · saved on the dashboard</p>
+      <div className="mt-5">
+        <p className="mb-3 text-sm font-medium text-ink-2">Customer</p>
+        <TextRow id="field-account" label="Account" value={v.account} error={fieldErr.account} onChange={(x) => set("account", x)} />
+        <TextRow id="field-contact" label="Contact name" value={v.contact} error={fieldErr.contact} onChange={(x) => set("contact", x)} />
+        <TextRow id="field-phone" label="Phone" value={v.phone} error={fieldErr.phone} type="tel" onChange={(x) => set("phone", x)} />
+        <TextRow id="field-email" label="Email" value={v.email} error={fieldErr.email} type="email" onChange={(x) => set("email", x)} />
+        <p className="mb-3 mt-5 text-sm font-medium text-ink-2">Maintenance company</p>
+        <TextRow id="field-maintCo" label="Company" value={v.maintCo} error={fieldErr.maintCo} onChange={(x) => set("maintCo", x)} />
+        <TextRow id="field-maintContact" label="Contact" value={v.maintContact} error={fieldErr.maintContact} onChange={(x) => set("maintContact", x)} />
+        <TextRow id="field-maintPhone" label="Phone" value={v.maintPhone} error={fieldErr.maintPhone} type="tel" onChange={(x) => set("maintPhone", x)} />
+        <TextRow id="field-maintEmail" label="Email" value={v.maintEmail} error={fieldErr.maintEmail} type="email" onChange={(x) => set("maintEmail", x)} />
+        <p className="mb-3 mt-5 text-sm font-medium text-ink-2">Location and type</p>
+        <TextRow id="field-city" label="City" value={v.city} error={fieldErr.city} onChange={(x) => set("city", x)} />
+        <TextRow id="field-area" label="Area" value={v.area} error={fieldErr.area} onChange={(x) => set("area", x)} />
+        <Field label="Type" error={fieldErr.type} id="field-type">
+          <Chips options={TYPES} value={v.type} onChange={(x) => set("type", x)} />
+        </Field>
+        <TextRow id="field-floors" label="Floors" value={v.floors} error={fieldErr.floors} type="number" onChange={(x) => set("floors", x)} />
+        <p className="mb-3 mt-5 text-sm font-medium text-ink-2">Billing and due date</p>
+        <Field label="Inspection cycle" error={fieldErr.cycle} id="field-cycle">
+          <Chips options={CYCLE_CHIPS} value={v.cycle} onChange={(x) => set("cycle", x)} />
+        </Field>
+        <TextRow id="field-price" label="Price" value={v.price} error={fieldErr.price} onChange={(x) => set("price", x)} />
+        <Field label="Money path" error={fieldErr.moneyPath} id="field-moneyPath">
+          <Chips options={MONEY_PATHS} value={v.moneyPath} onChange={(x) => set("moneyPath", x)} />
+        </Field>
+        <Field label="Due date" error={fieldErr.due} id="field-due">
+          <input
+            type="date"
+            className={"input" + (fieldErr.due ? " ring-2 ring-danger" : "")}
+            value={toIsoDate(v.due)}
+            onChange={(e) => {
+              const x = e.target.value;
+              set("due", x ? `${+x.slice(5, 7)}/${+x.slice(8, 10)}/${x.slice(0, 4)}` : "");
+            }}
+          />
+        </Field>
+        <TextRow id="field-poNumber" label="PO #" value={v.poNumber} error={fieldErr.poNumber} onChange={(x) => set("poNumber", x)} />
+        <Field label="Notes" error={fieldErr.notes} id="field-notes">
+          <textarea className="input min-h-24" value={v.notes} onChange={(e) => set("notes", e.target.value)} />
+        </Field>
       </div>
       {err && <p className="mt-3 text-sm font-semibold text-danger">{err}</p>}
       <div className="mt-5 flex flex-col gap-2.5">

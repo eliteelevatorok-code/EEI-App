@@ -6,7 +6,7 @@ import { FAST_ORDER, FAST_STEPS, fastStepForStage, fastWindow, nextFastStep, typ
 import { APRIL, isAmerican } from "@/lib/records";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button, CheckIcon, DueDot, Glass, InfoRow, List, Pill, Screen, SectionLabel, Title, Toggle, TopBar, buzz } from "@/components/ui";
-import { FastTrackSheet, LifecycleEditor, SafetyEditor, TechEditor, fastInputs, lifecycleLooks, nextSteps, useNow, whenText } from "./ProfileEditors";
+import { DetailsEditor, FastTrackSheet, LifecycleEditor, SafetyEditor, TechEditor, fastInputs, lifecycleLooks, nextSteps, useNow, whenText } from "./ProfileEditors";
 import { daysUntil, humanDate, inspectWhy, stage } from "./shared";
 
 // One elevator's profile screen.
@@ -33,6 +33,7 @@ export function Profile({
   const swOn = e.active !== false;
   const [enteringSafety, setEnteringSafety] = useState(false);
   const [editingTech, setEditingTech] = useState(false);
+  const [editingDetails, setEditingDetails] = useState(false);
   // Fast track: each pre-visit step's own time (if set), and the next step that still needs one.
   const [fastStep, setFastStep] = useState<FastStepKey | null>(null);
   const fastTimes = e.fastTrack ?? {};
@@ -41,7 +42,7 @@ export function Profile({
   const now = useNow();
   const editingFast = editing ? fastStepForStage(editing.key) : undefined;
   const editingWin = editingFast ? fastWindow(fastInputs(e), { ...fastTimes, [editingFast]: undefined }, editingFast, now) : null;
-  const steps = nextSteps(e, onStartReport, () => setEnteringSafety(true));
+  const steps = nextSteps(e, onStartReport, () => setEnteringSafety(true), () => setEditingDetails(true));
   const looks = lifecycleLooks(e);
   const [swStep, setSwStep] = useState<null | "pause1" | "pause2" | "resume">(null);
   // "Quote and PO first" — the elevator's billing type (on = quote + PO before the
@@ -120,6 +121,9 @@ export function Profile({
         <Pill>Due {e.due || "—"}</Pill>
         <DueDot days={daysUntil(e.due)} fallback="" />
       </div>
+      <Button full variant="secondary" onClick={() => setEditingDetails(true)} className="mt-4">
+        Edit details
+      </Button>
 
       {/* What to do next — where a tapped phone alert lands you */}
       {steps.length > 0 && (
@@ -383,6 +387,7 @@ export function Profile({
         <InfoRow label="Cycle">{e.cycle === "Res" ? "Residential" : `Every ${e.cycle === "1" ? "year" : `${e.cycle} years`}`}</InfoRow>
         <InfoRow label="Price">{e.price || formatPrice(computePrice(e.type, e.floors))}</InfoRow>
         <InfoRow label="Money path">{e.moneyPath || "—"}</InfoRow>
+        <InfoRow label="PO #">{e.poNumber || "—"}</InfoRow>
       </List>
 
       <SectionLabel>For the state form</SectionLabel>
@@ -414,6 +419,16 @@ export function Profile({
           onSaved={(next) => {
             onChange(next);
             setEditingTech(false);
+          }}
+        />
+      )}
+      {editingDetails && (
+        <DetailsEditor
+          elevator={e}
+          onClose={() => setEditingDetails(false)}
+          onSaved={(next) => {
+            onChange(next);
+            setEditingDetails(false);
           }}
         />
       )}
