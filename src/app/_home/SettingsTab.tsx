@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { call, postJson } from "@/lib/net";
 import { getInstallState, subscribeInstall, triggerInstall } from "@/lib/pwa-install";
 import { alertsState, enableAlerts, type AlertState } from "@/lib/push-client";
@@ -22,7 +21,7 @@ function useInstall() {
   const install = () => {
     setInstallMsg("");
     triggerInstall()
-      .then((ok) => setInstallMsg(ok ? "" : "Not installed. Chrome will offer it again next time you open the app."))
+      .then((ok) => setInstallMsg(ok ? "Installed. You can open it from your home screen." : "Not installed. Chrome will offer it again next time you open the app."))
       .catch(() => setInstallMsg("Chrome couldn't open the install window. Use Chrome's ⋮ menu → Install app instead."));
   };
   return { installed: state.installed, canInstall: state.canInstall, install, installMsg };
@@ -70,7 +69,17 @@ function CalendlyCard() {
       setBusy(false);
     }
   }
-  if (!c) return null;
+  if (!c) {
+    return (
+      <>
+        <SectionLabel>Calendly</SectionLabel>
+        <Glass pad>
+          <div className="h-24 animate-pulse rounded-field bg-fill" aria-hidden />
+          <p className="sr-only">Checking Calendly…</p>
+        </Glass>
+      </>
+    );
+  }
   const good = c.connected && !c.problems.length;
   return (
     <>
@@ -258,6 +267,7 @@ export function SettingsTab({ onLogout }: { onLogout: () => Promise<void> }) {
   const [alerts, setAlerts] = useState<AlertState | null>(null);
   const [alertBusy, setAlertBusy] = useState(false);
   const [alertMsg, setAlertMsg] = useState("");
+  const [alertOk, setAlertOk] = useState("");
   useEffect(() => {
     alertsState().then(setAlerts).catch(() => setAlerts("off"));
   }, []);
@@ -267,7 +277,8 @@ export function SettingsTab({ onLogout }: { onLogout: () => Promise<void> }) {
     try {
       const next = await enableAlerts();
       setAlerts(next);
-      if (next === "off") setAlertMsg("Alerts didn't turn on. Tap again, and choose Allow when your phone asks.");
+      if (next === "on") setAlertOk("Alerts are on. You'll get a buzz when something needs you.");
+      else if (next === "off") setAlertMsg("Alerts didn't turn on. Tap again, and choose Allow when your phone asks.");
     } catch (e) {
       setAlertMsg(e instanceof Error ? e.message : "Alerts didn't turn on — tap again.");
     } finally {
@@ -302,7 +313,11 @@ export function SettingsTab({ onLogout }: { onLogout: () => Promise<void> }) {
         </>
       )}
       {/* Outside the card: a dismissed install takes the card away with it. */}
-      {installMsg && !installed && <p className="mt-2 px-1 text-sm font-semibold text-danger">{installMsg}</p>}
+      {installMsg && <p className={"mt-2 px-1 text-sm font-semibold " + (installed ? "text-accent-ink" : "text-danger")} role="status">{installMsg}</p>}
+
+      {alertOk && (
+        <p className="mt-2 px-1 text-sm font-semibold text-accent-ink" role="status">{alertOk}</p>
+      )}
 
       {alerts && alerts !== "on" && (
         <>
@@ -398,9 +413,9 @@ export function SettingsTab({ onLogout }: { onLogout: () => Promise<void> }) {
           )}
         </div>
         <AutomationSilent since={silentSince} />
-        <Link href="/switches" className={"btn w-full " + (master === false ? "btn-primary" : "btn-secondary")}>
+        <a href="/switches" className={"btn w-full " + (master === false ? "btn-primary" : "btn-secondary")}>
           {master === false ? "Resume the system" : "Master switch"}
-        </Link>
+        </a>
         {/* The Google Sheet itself, opened outside the app (browser or Sheets app). */}
         <a href={DASHBOARD_URL} target="_blank" rel="noopener noreferrer" className="btn btn-secondary mt-2.5 w-full">
           Open the dashboard

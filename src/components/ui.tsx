@@ -42,7 +42,7 @@ export function Screen({ children, bottomSpace = false }: { children: React.Reac
   return (
     // bottomSpace: room below the last row for the tab bar AND the round assistant
     // button, so scrolling to the end never leaves a row hidden behind them.
-    <div className={cx("rise mx-auto max-w-md px-5 pt-5", bottomSpace ? "pb-44" : "pb-16")}>{children}</div>
+    <div className={cx("rise mx-auto max-w-md px-5 pt-5", bottomSpace ? "pb-[calc(12rem+env(safe-area-inset-bottom))]" : "pb-[calc(4rem+env(safe-area-inset-bottom))]")}>{children}</div>
   );
 }
 

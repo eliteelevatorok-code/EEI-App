@@ -30,8 +30,7 @@ export function Profile({
   const [editing, setEditing] = useState<LifecycleStage | null>(null);
   const [lockedTap, setLockedTap] = useState(""); // a step that's set automatically, just tapped
 
-  // This elevator's on/off switch. Pausing takes two confirmations (a warning,
-  // then a final yes); resuming takes one.
+  // This elevator's on/off switch. Pause and resume each ask once before saving.
   const swOn = e.active !== false;
   const [enteringSafety, setEnteringSafety] = useState(false);
   const [editingTech, setEditingTech] = useState(false);
@@ -49,7 +48,7 @@ export function Profile({
   const editingWin = editingFast ? fastWindow(fastInputs(e), { ...fastTimes, [editingFast]: undefined }, editingFast, now) : null;
   const steps = nextSteps(e, onStartReport, () => setEnteringSafety(true), () => setEditingDetails(true));
   const looks = lifecycleLooks(e);
-  const [swStep, setSwStep] = useState<null | "pause1" | "pause2" | "resume">(null);
+  const [swStep, setSwStep] = useState<null | "pause" | "resume">(null);
   // "Quote and PO first" — the elevator's billing type (on = quote + PO before the
   // visit, off = invoice only). Each way asks once more before it saves.
   const quotePO = e.moneyPath !== "Invoice only";
@@ -91,7 +90,7 @@ export function Profile({
   }
 
   return (
-    <Screen>
+    <Screen bottomSpace>
       {editing && (
         <LifecycleEditor
           stage={editing}
@@ -167,7 +166,13 @@ export function Profile({
             <Button full variant="secondary" disabled className="mt-4">
               Start inspection
             </Button>
-            <p className="mt-1.5 px-1 text-sm text-ink-3">Opens once the visit is booked — {inspectWhy(e)}.</p>
+            <p className="mt-1.5 px-1 text-sm text-ink-3">
+              {inspectWhy(e) === "no visit is booked"
+                ? "This opens once a visit is booked."
+                : inspectWhy(e) === "this visit's report has already been sent"
+                  ? "A report for this visit has already been sent. A new inspection opens when next year's cycle starts."
+                  : `This can't start yet — ${inspectWhy(e)}.`}
+            </p>
           </>
         ))}
       {/* The newest finished report, in Google Drive (only once there is one). */}
@@ -235,7 +240,7 @@ export function Profile({
                 setLockedTap("");
                 setEditing(s);
               }}
-              aria-label={`${s.label}: ${s.value || "not yet"}${s.locked ? " (set automatically)" : " — tap to change"}`}
+              aria-label={`${s.label}: ${note || s.value || "not yet"}${s.locked ? " (set automatically)" : " — tap to change"}`}
               className={"tl-step " + state}
             >
               <span className="tl-node">{state === "tl-done" && <CheckIcon />}</span>
@@ -250,12 +255,13 @@ export function Profile({
       </Glass>
       {lockedTap && (
         <p className="mt-2 px-1 text-sm font-semibold text-accent-ink" role="status">
-          {lockedTap} is set automatically once the finished report has been emailed — there&apos;s nothing to change by hand.
+          {lockedTap === "Next year set up"
+            ? "Next year set up happens automatically after a payment — there's nothing to change by hand."
+            : `${lockedTap} is set automatically once the finished report has been emailed — there's nothing to change by hand.`}
         </p>
       )}
       <p className="mt-2 px-1 text-sm text-ink-3">
-        Green check = done · green ring = waiting on someone · gray = not yet. Tap a step to change it — you&apos;ll confirm before it saves. Report is set automatically once the
-        finished report has been emailed.
+        Green check = done · green ring = waiting on someone · gray = not yet. Tap a step to change it — you&apos;ll confirm before it saves. Report and Next year set up are set automatically.
       </p>
 
       <SectionLabel>Safety test</SectionLabel>
@@ -299,7 +305,7 @@ export function Profile({
               {swOn ? "Emails, invoice and payment steps run" : "Paused — nothing automatic runs"}
             </div>
           </div>
-          <Toggle label="Automatic steps" on={swOn} onClick={() => setSwStep(swOn ? "pause1" : "resume")} />
+          <Toggle label="Automatic steps" on={swOn} onClick={() => setSwStep(swOn ? "pause" : "resume")} />
         </div>
         <div className="row justify-between">
           <div>
@@ -328,23 +334,11 @@ export function Profile({
       )}
       {swErr && !swStep && <p className="mt-2 px-1 text-sm font-semibold text-danger">{swErr}</p>}
 
-      {/* pausing takes two confirmations; resuming takes one */}
-      {swStep === "pause1" && (
+      {/* Pause and resume each ask once, in the same words the toggle uses. */}
+      {swStep === "pause" && (
         <ConfirmDialog
           danger
           title={`Pause ${e.building}?`}
-          confirmLabel="Continue"
-          onCancel={closeSw}
-          onConfirm={() => setSwStep("pause2")}
-        >
-          Its automatic emails, invoice, and payment steps stop until you switch it back on. You&apos;ll confirm once
-          more.
-        </ConfirmDialog>
-      )}
-      {swStep === "pause2" && (
-        <ConfirmDialog
-          danger
-          title="Confirm pause"
           confirmLabel="Pause it"
           busyLabel="Pausing…"
           busy={swBusy}
@@ -352,7 +346,7 @@ export function Profile({
           onCancel={closeSw}
           onConfirm={() => setSwitch(false)}
         >
-          Pause <span className="font-semibold text-ink">{e.building}</span> now?
+          Automatic emails, invoice, and payment steps stop for this elevator until you switch it back on.
         </ConfirmDialog>
       )}
       {swStep === "resume" && (

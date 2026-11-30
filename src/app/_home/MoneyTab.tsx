@@ -7,6 +7,17 @@ import { RosterStatus, humanDate, money, priceOf, stage, useMasterOn } from "./s
 // The Money tab.
 
 // One row on the Money tab: building, what stage the bill is at, and the amount.
+
+function paidBits(invoice: string, tripDay: string, paidOn: string, extra = ""): string {
+  const bits = [
+    extra,
+    invoice && invoice !== "Sent" ? `Invoice ${invoice}` : "",
+    tripDay ? `Trip ${humanDate(tripDay)}` : "",
+    paidOn ? `Paid ${humanDate(paidOn)}` : "",
+  ].filter(Boolean);
+  return bits.join(" · ") || "Paid";
+}
+
 function MoneyRow({ u, note, onPick }: { u: Elevator; note: string; onPick: (e: Elevator) => void }) {
   return (
     <button onClick={() => onPick(u)} className="row" aria-label={`${u.building}: ${note}`}>
@@ -148,7 +159,12 @@ export function MoneyTab({ accounts, error, onPick }: { accounts: Account[] | nu
       {collectedCount > 0 ? (
         <List>
           {unlogged.map((u) => (
-            <MoneyRow key={`now-${u.okla}`} u={u} onPick={onPick} note={held(u) ? "Paid" : "Paid — next year's cycle is being set"} />
+            <MoneyRow
+              key={`now-${u.okla}`}
+              u={u}
+              onPick={onPick}
+              note={paidBits(stage(u, "invoice"), stage(u, "tripDay"), "", held(u) ? "Paid" : "Paid — next year's cycle is being set")}
+            />
           ))}
           {logged.map((p, i) => {
             const u = byOkla.get(p.okla);
@@ -156,10 +172,10 @@ export function MoneyTab({ accounts, error, onPick }: { accounts: Account[] | nu
               // An elevator no longer on the dashboard has no profile to open, so its
               // line is plain text, not a button that does nothing.
               u ? (
-                <button key={`${p.okla}-${p.invoice}-${i}`} onClick={() => onPick(u)} className="row" aria-label={`${p.building}: paid ${p.paidOn}`}>
+                <button key={`${p.okla}-${p.invoice}-${i}`} onClick={() => onPick(u)} className="row" aria-label={`${p.building}: ${paidBits(p.invoice, p.tripDay, p.paidOn)}`}>
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-semibold">{p.building}</div>
-                    <div className="mt-0.5 truncate text-sm text-ink-2">Paid {humanDate(p.paidOn)}</div>
+                    <div className="mt-0.5 truncate text-sm text-ink-2">{paidBits(p.invoice, p.tripDay, p.paidOn)}</div>
                   </div>
                   <span className="font-semibold tabular-nums">{money(p.amount)}</span>
                 </button>
@@ -167,7 +183,7 @@ export function MoneyTab({ accounts, error, onPick }: { accounts: Account[] | nu
                 <div key={`${p.okla}-${p.invoice}-${i}`} className="row">
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-semibold">{p.building}</div>
-                    <div className="mt-0.5 truncate text-sm text-ink-2">Paid {humanDate(p.paidOn)} · no longer on the dashboard</div>
+                    <div className="mt-0.5 truncate text-sm text-ink-2">{paidBits(p.invoice, p.tripDay, p.paidOn)} · no longer on the dashboard</div>
                   </div>
                   <span className="font-semibold tabular-nums">{money(p.amount)}</span>
                 </div>

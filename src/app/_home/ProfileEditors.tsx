@@ -354,8 +354,19 @@ export function LifecycleEditor({
               </p>
             )}
             </>
-          ) : stage.options.length > 0 ? (
-            <Chips options={stage.options} value={choice} onChange={setChoice} />
+          ) : (stage.options.length > 0 || stage.value) ? (
+            <>
+              <Chips
+                options={stage.options.includes(stage.value) || !stage.value ? stage.options : [stage.value, ...stage.options]}
+                value={choice}
+                onChange={setChoice}
+              />
+              {stage.key === "visit" && stage.value === "Inspected" && (
+                <p className="mt-2 text-sm text-ink-3">
+                  Inspected is set when a report is finished. Choose Booked only if you need to put this visit back on the calendar.
+                </p>
+              )}
+            </>
           ) : (
             <input className="input" placeholder="Type a value" value={choice} onChange={(e) => setChoice(e.target.value)} />
           )}
