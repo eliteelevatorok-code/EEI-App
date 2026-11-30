@@ -15,8 +15,9 @@ import { sameOkla } from "@/lib/fields";
 // the choices Robert can pick by hand on the profile. `date`: picked with a date
 // picker (saved M/D/YYYY). `locked`: shown, never changed by hand — the Report step
 // is set only when the automation has emailed the finished report (Robert: the
-// report is never edited directly), and Visit = Inspected only by finishing the
-// report in the app, so it isn't a hand choice either.
+// report is never edited directly), Visit = Inspected only by finishing the
+// report in the app, and Next year set up is written by the yearly reset, never
+// by hand (a stray "Set" used to freeze the next cycle).
 const STAGES: { key: Col; label: string; options: string[]; date?: boolean; locked?: boolean }[] = [
   { key: "twoMoEmail", label: "2-month heads-up email", options: ["Sent"] },
   { key: "quote", label: "Price quote email", options: ["Review", "Sent"] },
@@ -30,7 +31,7 @@ const STAGES: { key: Col; label: string; options: string[]; date?: boolean; lock
   { key: "invoice", label: "Invoice", options: ["Sent"] },
   { key: "followUps", label: "Follow-ups", options: ["#1 sent", "#2 sent", "#3 sent"] },
   { key: "paid", label: "Paid", options: ["Paid"] },
-  { key: "newTimer", label: "Next year set up", options: ["Set"] },
+  { key: "newTimer", label: "Next year set up", options: [], locked: true },
 ];
 // Same list with each stage's column letter, for writing a stage back (see /api/lifecycle).
 export const LIFECYCLE_DEFS = STAGES.map((s) => ({ ...s, col: letter(COL[s.key]) }));

@@ -50,7 +50,7 @@ export type FastInputs = {
 // fast-tracked yet (and why), or open.
 type StepState = { s: "sent" } | { s: "skip" } | { s: "blocked"; why: string } | { s: "open" };
 function stepState(v: FastInputs, k: FastStepKey): StepState {
-  if (v.visit === "Inspected") return { s: "blocked", why: "This visit is already inspected." };
+  if (v.visit === "Inspected") return { s: "blocked", why: "This visit is already inspected. Fast track opens again when next year's cycle starts." };
   switch (k) {
     case "heads-up":
       if (v.twoMoEmail === "Sent") return { s: "sent" };
