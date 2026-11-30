@@ -1,3 +1,4 @@
+import { afterWrite } from "@/lib/advance";
 import { writeCell } from "@/lib/google";
 import { toIsoDate } from "@/lib/records";
 import { LIFECYCLE_DEFS } from "@/lib/roster";
@@ -6,6 +7,7 @@ import { fieldProblem, tripDayProblem } from "@/lib/fields";
 import { LayoutError } from "@/lib/layout";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 // POST { row, okla, col, value } → set one lifecycle cell (the profile screen's
 // "tap a step to change it"). Guarded: lifecycle columns only; never the locked
@@ -33,7 +35,7 @@ export async function POST(req: Request) {
   const def = LIFECYCLE_DEFS.find((d) => d.col === col);
   if (!def) return Response.json({ error: "Column not editable here" }, { status: 400 });
   if (def.locked) {
-    return Response.json({ error: "The report step is set automatically once the report has been emailed." }, { status: 400 });
+    return Response.json({ error: def.key === "newTimer" ? "Next year set up is set automatically after a payment." : "The report step is set automatically once the report has been emailed." }, { status: 400 });
   }
   if (typeof body.value !== "string" || body.value.length > 200) return Response.json({ error: "Bad value" }, { status: 400 });
   if (body.from !== undefined && (typeof body.from !== "string" || body.from.length > 200)) return Response.json({ error: "Bad value" }, { status: 400 });
@@ -78,6 +80,7 @@ export async function POST(req: Request) {
     // Scheduling goes through writeRow so its "sent at" time is stamped/cleared too.
     if (def.key === "scheduling") await writeRow(at, { scheduling: value });
     else await writeCell(`${TAB}!${def.col}${at}`, value);
+    await afterWrite(at);
     return Response.json({ ok: true, col: def.col, row: at, value });
   } catch (err) {
     if (err instanceof NoSuchRow) return Response.json({ error: err.message }, { status: 404 });

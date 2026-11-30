@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/lifecycle/tick",
+      "schedule": "*/15 * * * *"
+    }
+  ]
+}

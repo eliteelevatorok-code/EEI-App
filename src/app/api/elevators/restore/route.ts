@@ -1,3 +1,4 @@
+import { afterWrite } from "@/lib/advance";
 import { restoreElevator } from "@/lib/archive";
 import { LayoutError } from "@/lib/layout";
 
@@ -16,6 +17,7 @@ export async function POST(req: Request) {
   if (!okla) return Response.json({ error: "Missing elevator" }, { status: 400 });
   try {
     const row = await restoreElevator(okla);
+    await afterWrite(row);
     return Response.json({ ok: true, row, okla });
   } catch (err) {
     const status = err && typeof err === "object" && "status" in err ? Number((err as { status: number }).status) : 0;

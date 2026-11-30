@@ -1,3 +1,4 @@
+import { afterWrite } from "@/lib/advance";
 import { cell, findByToken, writeRow } from "@/lib/sheet";
 import { toIsoDate } from "@/lib/records";
 
@@ -42,4 +43,5 @@ export async function recordMaint(row: number, result: string, date: string): Pr
   const iso = toIsoDate(date);
   const md = iso ? `${+iso.slice(5, 7)}/${+iso.slice(8, 10)}/${iso.slice(0, 4)}` : "";
   await writeRow(row, { safetyTest: result, safetyTestDate: md, maintConfirm: "Answered" });
+  await afterWrite(row);
 }

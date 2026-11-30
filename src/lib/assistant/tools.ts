@@ -1,6 +1,7 @@
 import { readRange } from "@/lib/google";
 import { LIFECYCLE_DEFS, appendElevator, type NewElevatorInput } from "@/lib/roster";
 import { FIRST_ROW, cell, readRows, writeRow, type Col } from "@/lib/sheet";
+import { afterMasterOn, afterWrite } from "@/lib/advance";
 import { isMasterOn, setElevatorSwitch, setMaster } from "@/lib/switches";
 import { computePrice } from "@/lib/pricing";
 import { TECH } from "@/lib/tech";
@@ -330,11 +331,15 @@ export async function runTool(name: string, input: Json): Promise<unknown> {
       if (!hit) throw new Error(`No elevator with OK # ${input.okla}`);
       const changes = withPrice(hit.cells, cleanChanges(input.changes));
       await writeRow(hit.row, changes);
+      await afterWrite(hit.row);
       return { ok: true, row: hit.row, changed: changes };
     }
     case "update_many": {
       const items = await manyItems(input);
-      for (const it of items) await writeRow(it.row, it.changes);
+      for (const it of items) {
+        await writeRow(it.row, it.changes);
+        await afterWrite(it.row);
+      }
       return { ok: true, changed: items.map((it) => ({ okla: it.okla, changed: it.changes })) };
     }
     case "add_elevator": {
@@ -349,16 +354,20 @@ export async function runTool(name: string, input: Json): Promise<unknown> {
       const problem = firstProblem(clean as Record<string, string>);
       if (problem) throw new Error(problem);
       if (await findRow(clean.okla)) throw new Error(`OK # ${clean.okla} is already on the dashboard`);
-      return { ok: true, row: await appendElevator(clean) };
+      const row = await appendElevator(clean);
+      await afterWrite(row);
+      return { ok: true, row };
     }
     case "set_elevator_switch": {
       const hit = await findRow(String(input.okla));
       if (!hit) throw new Error(`No elevator with OK # ${input.okla}`);
       await setElevatorSwitch(hit.row, Boolean(input.on));
+      await afterWrite(hit.row);
       return { ok: true, on: Boolean(input.on) };
     }
     case "set_master_switch":
       await setMaster(Boolean(input.on));
+      if (input.on) await afterMasterOn();
       return { ok: true, systemRunning: Boolean(input.on) };
     default:
       throw new Error(`Unknown tool ${name}`);

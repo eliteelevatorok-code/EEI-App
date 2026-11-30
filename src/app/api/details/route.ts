@@ -1,3 +1,4 @@
+import { afterWrite } from "@/lib/advance";
 import { setTechDetails } from "@/lib/roster";
 import { NoSuchRow, cell, readRow, requireElevatorRow } from "@/lib/sheet";
 import { BASIC_KEYS, TECH_KEYS, type BasicKey, type TechKey } from "@/lib/tech";
@@ -46,6 +47,7 @@ export async function POST(req: Request) {
       }
     }
     await setTechDetails(row, values);
+    await afterWrite(row);
     return Response.json({ ok: true });
   } catch (err) {
     if (err instanceof NoSuchRow) return Response.json({ error: err.message }, { status: 404 });

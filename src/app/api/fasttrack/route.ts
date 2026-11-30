@@ -1,4 +1,5 @@
 import { writeCells } from "@/lib/google";
+import { afterWrite } from "@/lib/advance";
 import { FAST_ORDER, FAST_STEPS, fastCancelSet, fastWindow, onQuarterHour, type FastStepKey, type FastTimes } from "@/lib/fasttrack";
 import { COL, FAST_COL, FIRST_ROW, NoSuchRow, TAB, cell, letter, readRow, requireElevatorRow } from "@/lib/sheet";
 
@@ -43,6 +44,7 @@ export async function POST(req: Request) {
     if (body.cancel) {
       const cleared = fastCancelSet(times, step);
       const fastTrack = await write(Object.fromEntries(cleared.map((k) => [k, ""])));
+      await afterWrite(at);
       return Response.json({ ok: true, fastTrack, cleared });
     }
 
@@ -85,6 +87,7 @@ export async function POST(req: Request) {
 
     const iso = when.toISOString().replace(/\.\d+Z$/, "Z");
     const fastTrack = await write({ [step]: iso });
+    await afterWrite(at);
     return Response.json({ ok: true, step, at: iso, fastTrack });
   } catch (err) {
     if (err instanceof NoSuchRow) return Response.json({ error: err.message }, { status: 404 });
