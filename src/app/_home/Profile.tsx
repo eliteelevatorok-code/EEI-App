@@ -91,6 +91,7 @@ export function Profile({
           stage={editing}
           row={e.row}
           okla={e.okla}
+          recordingInspection={stage(e, "visit") === "Inspected" || stage(e, "report") === "Sent"}
           fastAt={editingFast ? fastTimes[editingFast] : undefined}
           fastNote={editingWin && "none" in editingWin && !editingWin.done ? editingWin.none : undefined}
           onFastTrack={

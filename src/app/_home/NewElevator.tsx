@@ -5,6 +5,7 @@ import { type Elevator } from "@/lib/data";
 import { computeCycle, computePrice, formatPrice } from "@/lib/pricing";
 import { DEVICE_TYPE_CODE, ENTITY_TYPE_CODE, MACHINE_TYPE_CODE } from "@/lib/formCodes";
 import { TECH, TECH_KEYS, type TechKey, type TechKind } from "@/lib/tech";
+import { fieldProblems } from "@/lib/fields";
 import { Button, Chips, Field, Glass, Screen, SectionLabel, Title, TopBar, buzz } from "@/components/ui";
 
 // The "New elevator" screen.
@@ -48,18 +49,33 @@ export function TextRow({
   onChange,
   type = "text",
   placeholder,
+  error,
+  id,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   type?: string;
   placeholder?: string;
+  error?: string;
+  id?: string;
 }) {
   return (
-    <Field label={label}>
-      <input className="input" type={type} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+    <Field label={label} error={error} id={id}>
+      <input
+        className={"input" + (error ? " ring-2 ring-danger" : "")}
+        type={type}
+        value={value}
+        placeholder={placeholder}
+        aria-invalid={error ? true : undefined}
+        onChange={(e) => onChange(e.target.value)}
+      />
     </Field>
   );
+}
+
+export function scrollToField(id: string) {
+  document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
 // The state-form details (serial, permit, owner, …) as input boxes / choices —
@@ -68,21 +84,23 @@ export function TechFields({
   values,
   onChange,
   only,
+  errors,
 }: {
   values: Record<TechKey, string>;
   onChange: (k: TechKey, v: string) => void;
   only?: TechKey[]; // just these (the report screen's missing ones)
+  errors?: Partial<Record<string, string>>;
 }) {
   const choices: Partial<Record<TechKind, string[]>> = { device: DEVICE_TYPES, machine: MACHINE_TYPES, entity: ENTITY_TYPES };
   return (
     <>
       {TECH.filter((t) => !only || only.includes(t.key)).map((t) =>
         choices[t.kind] ? (
-          <Field key={t.key} label={t.label}>
+          <Field key={t.key} label={t.label} error={errors?.[t.key]} id={`field-${t.key}`}>
             <Chips options={choices[t.kind]!} value={values[t.key]} onChange={(v) => onChange(t.key, v)} />
           </Field>
         ) : (
-          <TextRow key={t.key} label={t.label} value={values[t.key]} placeholder={t.hint} onChange={(v) => onChange(t.key, v)} />
+          <TextRow key={t.key} label={t.label} value={values[t.key]} placeholder={t.hint} error={errors?.[t.key]} id={`field-${t.key}`} onChange={(v) => onChange(t.key, v)} />
         ),
       )}
     </>
@@ -94,7 +112,16 @@ export function NewElevator({ onBack, onCreated }: { onBack: () => void; onCreat
   const [annual, setAnnual] = useState(false); // hospital/nursing-home/mobility exception
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const set = <K extends keyof NewForm>(k: K, v: string) => setF((p) => ({ ...p, [k]: v }));
+  const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
+  const set = <K extends keyof NewForm>(k: K, v: string) => {
+    setF((p) => ({ ...p, [k]: v }));
+    setFieldErr((p) => {
+      if (!p[k as string]) return p;
+      const next = { ...p };
+      delete next[k as string];
+      return next;
+    });
+  };
   const ready = f.okla.trim() && f.building.trim() && f.account.trim();
   const cycle = computeCycle(f.type, annual);
   const floors = parseInt(f.floors, 10) || 0;
@@ -105,10 +132,18 @@ export function NewElevator({ onBack, onCreated }: { onBack: () => void; onCreat
       setErr("Oklahoma #, Building, and Account are required.");
       return;
     }
+    const payload = { ...f, cycle, price: price == null ? "" : `$${price}` };
+    const problems = fieldProblems(payload);
+    if (Object.keys(problems).length) {
+      setFieldErr(problems);
+      setErr(Object.values(problems)[0]);
+      scrollToField(`field-${Object.keys(problems)[0]}`);
+      return;
+    }
     setBusy(true);
     setErr("");
+    setFieldErr({});
     try {
-      const payload = { ...f, cycle, price: price == null ? "" : `$${price}` };
       const data = await postJson<{ row?: number }>("/api/elevators", payload);
       // Open the new elevator's profile right away (with its details and sheet
       // row) — its yearly cycle starts from the dashboard like any other. (Its
@@ -147,13 +182,13 @@ export function NewElevator({ onBack, onCreated }: { onBack: () => void; onCreat
 
       <SectionLabel>Identity</SectionLabel>
       <Glass pad>
-        <TextRow label="Oklahoma # (required)" value={f.okla} onChange={(v) => set("okla", v)} />
-        <TextRow label="Building (required)" value={f.building} onChange={(v) => set("building", v)} />
-        <TextRow label="Account (required)" value={f.account} onChange={(v) => set("account", v)} />
+        <TextRow id="field-okla" label="Oklahoma # (required)" value={f.okla} error={fieldErr.okla} onChange={(v) => set("okla", v)} />
+        <TextRow id="field-building" label="Building (required)" value={f.building} error={fieldErr.building} onChange={(v) => set("building", v)} />
+        <TextRow id="field-account" label="Account (required)" value={f.account} error={fieldErr.account} onChange={(v) => set("account", v)} />
         <Field label="Type">
           <Chips options={NEW_TYPES} value={f.type} onChange={(v) => set("type", v)} />
         </Field>
-        <TextRow label="Floors" value={f.floors} onChange={(v) => set("floors", v)} type="number" />
+        <TextRow id="field-floors" label="Floors" value={f.floors} error={fieldErr.floors} onChange={(v) => set("floors", v)} type="number" />
         <Field label="Inspection cycle (automatic)">
           <div className="flex items-center justify-between rounded-field bg-fill px-3.5 py-3">
             <span className="font-semibold">{cycle}</span>
@@ -169,7 +204,7 @@ export function NewElevator({ onBack, onCreated }: { onBack: () => void; onCreat
           />
           <span>Hospital, nursing home, or mobility-restricted facility (inspect every year regardless of type)</span>
         </label>
-        <TextRow label="Next due date" value={f.due} onChange={(v) => set("due", v)} type="date" />
+        <TextRow id="field-due" label="Next due date" value={f.due} error={fieldErr.due} onChange={(v) => set("due", v)} type="date" />
       </Glass>
 
       <SectionLabel>For the state form</SectionLabel>
@@ -178,7 +213,7 @@ export function NewElevator({ onBack, onCreated }: { onBack: () => void; onCreat
           Saved on the dashboard, so every report has them. Fill in what you know — you can add the rest later on the
           elevator&apos;s profile.
         </p>
-        <TechFields values={f} onChange={(k, v) => set(k, v)} />
+        <TechFields values={f} errors={fieldErr} onChange={(k, v) => set(k, v)} />
       </Glass>
 
       <SectionLabel>Location & contact</SectionLabel>
@@ -188,16 +223,16 @@ export function NewElevator({ onBack, onCreated }: { onBack: () => void; onCreat
           <TextRow label="Area" value={f.area} onChange={(v) => set("area", v)} />
         </div>
         <TextRow label="Contact name" value={f.contact} onChange={(v) => set("contact", v)} />
-        <TextRow label="Customer email" value={f.email} onChange={(v) => set("email", v)} type="email" />
-        <TextRow label="Customer phone" value={f.phone} onChange={(v) => set("phone", v)} />
+        <TextRow id="field-email" label="Customer email" value={f.email} error={fieldErr.email} onChange={(v) => set("email", v)} type="email" />
+        <TextRow id="field-phone" label="Customer phone" value={f.phone} error={fieldErr.phone} onChange={(v) => set("phone", v)} type="tel" />
       </Glass>
 
       <SectionLabel>Maintenance company</SectionLabel>
       <Glass pad>
         <TextRow label="Company" value={f.maintCo} onChange={(v) => set("maintCo", v)} />
         <TextRow label="Contact" value={f.maintContact} onChange={(v) => set("maintContact", v)} />
-        <TextRow label="Email" value={f.maintEmail} onChange={(v) => set("maintEmail", v)} type="email" />
-        <TextRow label="Phone" value={f.maintPhone} onChange={(v) => set("maintPhone", v)} />
+        <TextRow id="field-maintEmail" label="Email" value={f.maintEmail} error={fieldErr.maintEmail} onChange={(v) => set("maintEmail", v)} type="email" />
+        <TextRow id="field-maintPhone" label="Phone" value={f.maintPhone} error={fieldErr.maintPhone} onChange={(v) => set("maintPhone", v)} type="tel" />
       </Glass>
 
       <SectionLabel>Billing</SectionLabel>
@@ -217,7 +252,7 @@ export function NewElevator({ onBack, onCreated }: { onBack: () => void; onCreat
       {err && <p className="mt-5 px-1 text-sm font-semibold text-danger">{err}</p>}
 
       <Button full onClick={create} disabled={busy} className="mt-6">
-        {busy ? "Saving…" : "Save elevator"}
+        {busy ? "Saving to the dashboard…" : "Save elevator"}
       </Button>
       <p className="mt-3 px-1 text-sm text-ink-3">
         Adds the elevator to your dashboard and opens its profile. The automatic emails start from its due date;
