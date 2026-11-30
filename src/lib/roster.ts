@@ -72,6 +72,7 @@ export function rowToElevator(r: string[], row: number): Elevator {
     reportDone: !!cell(r, "reportFile"),
     lastReport: cell(r, "lastReport") || cell(r, "reportFile"),
     notes: cell(r, "notes"),
+    poNumber: cell(r, "poNumber"),
     fastTrack: Object.fromEntries(FAST_ORDER.filter((k) => cell(r, FAST_COL[k])).map((k) => [k, cell(r, FAST_COL[k])])),
     row, // the sheet row, so later writes land on the right line
     lifecycle: LIFECYCLE_DEFS.map((d): LifecycleStage => ({
