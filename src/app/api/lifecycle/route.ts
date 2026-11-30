@@ -2,7 +2,7 @@ import { writeCell } from "@/lib/google";
 import { toIsoDate } from "@/lib/records";
 import { LIFECYCLE_DEFS } from "@/lib/roster";
 import { FIRST_ROW, NoSuchRow, TAB, cell, readRow, requireElevatorRow, writeRow } from "@/lib/sheet";
-import { fieldProblem } from "@/lib/fields";
+import { fieldProblem, tripDayProblem } from "@/lib/fields";
 import { LayoutError } from "@/lib/layout";
 
 export const runtime = "nodejs";
@@ -51,6 +51,12 @@ export async function POST(req: Request) {
   }
   try {
     const at = await requireElevatorRow(row as number, body.okla); // the right elevator, even if rows moved
+    if (def.key === "tripDay" && value) {
+      const r = await readRow(at);
+      const recording = cell(r, "visit") === "Inspected" || cell(r, "report") === "Sent";
+      const past = tripDayProblem(value, recording);
+      if (past) return Response.json({ error: past }, { status: 400 });
+    }
     if (typeof body.from === "string") {
       const now = cell(await readRow(at), def.key);
       if (now !== body.from.trim()) {

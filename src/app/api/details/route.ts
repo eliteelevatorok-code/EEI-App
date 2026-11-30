@@ -2,6 +2,7 @@ import { setTechDetails } from "@/lib/roster";
 import { NoSuchRow, cell, readRow, requireElevatorRow } from "@/lib/sheet";
 import { BASIC_KEYS, TECH_KEYS, type BasicKey, type TechKey } from "@/lib/tech";
 import { LayoutError } from "@/lib/layout";
+import { fieldProblem } from "@/lib/fields";
 
 export const runtime = "nodejs";
 
@@ -31,6 +32,10 @@ export async function POST(req: Request) {
     values[k as Key] = String(v ?? "").trim().slice(0, 120);
   }
   if (!Object.keys(values).length) return Response.json({ error: "Nothing to save" }, { status: 400 });
+  for (const [k, v] of Object.entries(values)) {
+    const problem = fieldProblem(k, v);
+    if (problem) return Response.json({ error: problem }, { status: 400 });
+  }
   try {
     const row = await requireElevatorRow(body.row as number, okla);
     if (body.from && typeof body.from === "object") {

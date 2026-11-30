@@ -168,14 +168,15 @@ export function Toggle({ on, onClick, label }: { on: boolean; onClick: () => voi
 // A plain group, not a <label>: a <label> "clicks" the first control inside it
 // when its words are tapped — which, around Yes / No or a row of chips, picked
 // the first answer by itself.
-export function Field({ label, children, missing, id }: { label: string; children: React.ReactNode; missing?: boolean; id?: string }) {
+export function Field({ label, children, missing, error, id }: { label: string; children: React.ReactNode; missing?: boolean; error?: string; id?: string }) {
   return (
     <div id={id} role="group" aria-label={label} className="mb-4 block scroll-mt-24 last:mb-0">
-      <span className={cx("field-label", missing && "text-danger")}>
+      <span className={cx("field-label", (missing || error) && "text-danger")}>
         {label}
         {missing && " — needed"}
       </span>
       {children}
+      {error && <p className="mt-1 text-sm font-semibold text-danger">{error}</p>}
     </div>
   );
 }

@@ -6,8 +6,10 @@ import { FORM_BASICS, TECH, TECH_KEYS, type BasicKey, type TechKey } from "@/lib
 import { FAST_MIN_LEAD_MS, upToQuarterHour, FAST_STEPS, fastCancelSet, fastWindow, type FastInputs, type FastStepKey, type FastTimes } from "@/lib/fasttrack";
 import { isoToday } from "@/lib/dates";
 import { WHERE_TO_FIND, checkSafetyDate, isAmerican, toIsoDate } from "@/lib/records";
+import { fieldProblems, tripDayProblem } from "@/lib/fields";
+import { TECH as TECH_DEFS } from "@/lib/tech";
 import { Button, Chips, Field, Sheet, buzz } from "@/components/ui";
-import { TechFields, TextRow, carriedFromForm } from "./NewElevator";
+import { TechFields, TextRow, carriedFromForm, scrollToField } from "./NewElevator";
 import { daysUntil, dueMissing, emailMissing, hasSheetPrice, humanDate, inspectWhy, stage } from "./shared";
 
 // An elevator profile's building blocks: how each lifecycle step looks, the
@@ -253,6 +255,7 @@ export function LifecycleEditor({
   stage,
   row,
   okla,
+  recordingInspection = false,
   fastAt,
   fastNote,
   onFastTrack,
@@ -262,6 +265,7 @@ export function LifecycleEditor({
   stage: LifecycleStage;
   row?: number;
   okla: string; // sent with the row so the server can check it's still the same elevator
+  recordingInspection?: boolean; // Visit is already Inspected (a past trip day is allowed)
   fastAt?: string; // this step's fast-track time, if set
   fastNote?: string; // why this step can't be fast-tracked yet
   onFastTrack?: () => void; // this step can be fast-tracked → opens the fast-track sheet
@@ -280,6 +284,15 @@ export function LifecycleEditor({
       setErr("This elevator has no saved row yet — can't write.");
       setConfirm(false);
       return;
+    }
+    if (stage.date && stage.key === "tripDay" && choice) {
+      const past = tripDayProblem(choice, recordingInspection);
+      if (past) {
+        setErr(past);
+        setConfirm(false);
+        setBusy(false);
+        return;
+      }
     }
     setBusy(true);
     setErr("");
@@ -302,14 +315,16 @@ export function LifecycleEditor({
         <>
           <h3 className="text-[21px] font-bold tracking-tight">Are you sure?</h3>
           <p className="mt-1.5 text-[15px] text-ink-2">
-            Set <span className="font-semibold text-ink">{stage.label}</span> to{" "}
-            <span className="font-semibold text-ink">{show(choice)}</span> on the live dashboard?
+            {stage.key === "tripDay" && recordingInspection && tripDayProblem(choice, false)
+              ? <>Record <span className="font-semibold text-ink">{show(choice)}</span> as the day this inspection already happened?</>
+              : <>Set <span className="font-semibold text-ink">{stage.label}</span> to{" "}
+            <span className="font-semibold text-ink">{show(choice)}</span> on the live dashboard?</>}
           </p>
           <div className="mt-6 flex flex-col gap-2.5">
             <Button full onClick={save} disabled={busy}>
               {busy ? "Saving…" : "Yes, save"}
             </Button>
-            <Button variant="secondary" full onClick={() => setConfirm(false)} disabled={busy}>
+            <Button variant="secondary" full onClick={() => { if (!busy) setConfirm(false); }}>
               Back
             </Button>
           </div>
@@ -320,6 +335,7 @@ export function LifecycleEditor({
           <p className="mb-4 mt-1 text-sm text-ink-3">Now: {show(stage.value)}</p>
           {stage.date ? (
             // A real date picker (saved the dashboard's way, M/D/YYYY) — typed text like "next tuesday" can't get in.
+            <>
             <input
               type="date"
               className="input"
@@ -327,8 +343,17 @@ export function LifecycleEditor({
               onChange={(ev) => {
                 const v = ev.target.value;
                 setChoice(v ? `${+v.slice(5, 7)}/${+v.slice(8, 10)}/${v.slice(0, 4)}` : "");
+                setErr("");
               }}
             />
+            {stage.key === "tripDay" && (
+              <p className="mt-2 text-sm text-ink-3">
+                {recordingInspection
+                  ? "A past date is allowed here to record the day this inspection already happened."
+                  : "Pick today or a future day. A past date is only for recording an inspection that already happened."}
+              </p>
+            )}
+            </>
           ) : stage.options.length > 0 ? (
             <Chips options={stage.options} value={choice} onChange={setChoice} />
           ) : (
@@ -544,7 +569,7 @@ export function SafetyEditor({ elevator, onClose, onSaved }: { elevator: Elevato
         <Button full onClick={save} disabled={busy}>
           {busy ? "Saving…" : "Save answer"}
         </Button>
-        <Button variant="secondary" full onClick={onClose} disabled={busy}>
+        <Button variant="secondary" full onClick={onClose}>
           Cancel
         </Button>
       </div>
@@ -559,13 +584,25 @@ export function TechEditor({ elevator, onClose, onSaved }: { elevator: Elevator;
   const [v, setV] = useState(start);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
 
   async function save() {
     if (elevator.row == null) return setErr("This elevator has no saved row yet.");
+    const problems = fieldProblems(v);
+    for (const d of TECH_DEFS.filter((x) => x.need === "always")) {
+      if (!v[d.key].trim()) problems[d.key] = `${d.label} is needed`;
+    }
+    if (Object.keys(problems).length) {
+      setFieldErr(problems);
+      setErr(Object.values(problems)[0]);
+      scrollToField(`field-${Object.keys(problems)[0]}`);
+      return;
+    }
     const changed = Object.fromEntries(TECH_KEYS.filter((k) => v[k] !== start[k]).map((k) => [k, v[k]]));
     if (!Object.keys(changed).length) return onClose();
     setBusy(true);
     setErr("");
+    setFieldErr({});
     try {
       const from = Object.fromEntries(Object.keys(changed).map((k) => [k, start[k as TechKey]]));
       await postJson("/api/details", { row: elevator.row, okla: elevator.okla, values: changed, from });
@@ -583,14 +620,14 @@ export function TechEditor({ elevator, onClose, onSaved }: { elevator: Elevator;
       <h3 className="text-[21px] font-bold tracking-tight">For the state form</h3>
       <p className="mt-1 text-sm text-ink-3">{elevator.building} · printed on every report</p>
       <div className="mt-5">
-        <TechFields values={v} onChange={(k, val) => setV((p) => ({ ...p, [k]: val }))} />
+        <TechFields values={v} errors={fieldErr} onChange={(k, val) => { setV((p) => ({ ...p, [k]: val })); setFieldErr((p) => { if (!p[k]) return p; const n = { ...p }; delete n[k]; return n; }); }} />
       </div>
       {err && <p className="mt-3 text-sm font-semibold text-danger">{err}</p>}
       <div className="mt-5 flex flex-col gap-2.5">
         <Button full onClick={save} disabled={busy}>
           {busy ? "Saving…" : "Save"}
         </Button>
-        <Button variant="secondary" full onClick={onClose} disabled={busy}>
+        <Button variant="secondary" full onClick={onClose}>
           Cancel
         </Button>
       </div>
@@ -626,6 +663,12 @@ export function MissingDetailsSheet({
     for (const x of basics) if (b[x.key].trim()) values[x.key] = b[x.key].trim();
     for (const k of techOnly) if (v[k].trim()) values[k] = v[k].trim();
     if (!Object.keys(values).length) return onClose();
+    const problems = fieldProblems(values);
+    if (Object.keys(problems).length) {
+      setErr(Object.values(problems)[0]);
+      scrollToField(`field-${Object.keys(problems)[0]}`);
+      return;
+    }
     setBusy(true);
     setErr("");
     try {
@@ -662,7 +705,7 @@ export function MissingDetailsSheet({
         <Button full onClick={save} disabled={busy}>
           {busy ? "Saving…" : "Save"}
         </Button>
-        <Button variant="secondary" full onClick={onClose} disabled={busy}>
+        <Button variant="secondary" full onClick={onClose}>
           Cancel
         </Button>
       </div>
