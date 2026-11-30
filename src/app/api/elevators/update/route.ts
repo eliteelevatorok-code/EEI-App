@@ -1,3 +1,4 @@
+import { afterWrite } from "@/lib/advance";
 import { firstProblem } from "@/lib/fields";
 import { LayoutError } from "@/lib/layout";
 import { FIRST_ROW, NoSuchRow, cell, readRow, requireElevatorRow, writeRow, type Col } from "@/lib/sheet";
@@ -50,6 +51,7 @@ export async function POST(req: Request) {
       }
     }
     await writeRow(row, values);
+    await afterWrite(row);
     return Response.json({ ok: true, row });
   } catch (err) {
     if (err instanceof NoSuchRow) return Response.json({ error: err.message }, { status: 404 });

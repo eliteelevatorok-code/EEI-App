@@ -1,3 +1,4 @@
+import { afterWrite } from "@/lib/advance";
 import { findForPay, markPaid } from "@/lib/pay";
 import { getInvoicePayLink, isSandbox } from "@/lib/quickbooks";
 import { PAY_NOTHING_DUE } from "@/lib/oldLinks";
@@ -41,6 +42,7 @@ export async function POST(req: Request) {
   if (!el.open) return Response.json({ error: PAY_NOTHING_DUE }, { status: 409 });
   try {
     await markPaid(el.row);
+    await afterWrite(el.row);
   } catch {
     return Response.json({ error: "Couldn't save just now — please try again in a minute." }, { status: 502 });
   }

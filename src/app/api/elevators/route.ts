@@ -1,3 +1,4 @@
+import { afterWrite } from "@/lib/advance";
 import { appendElevator, findRowByOkla, type NewElevatorInput } from "@/lib/roster";
 import { TECH_KEYS } from "@/lib/tech";
 import { firstProblem } from "@/lib/fields";
@@ -36,6 +37,7 @@ export async function POST(req: Request) {
       return Response.json({ error: `OK # ${clean.okla} is already on the dashboard.` }, { status: 409 });
     }
     const row = await appendElevator(clean);
+    await afterWrite(row);
     return Response.json({ ok: true, okla: clean.okla, row });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Couldn't save the elevator";

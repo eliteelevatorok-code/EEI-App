@@ -1,3 +1,4 @@
+import { afterWrite } from "@/lib/advance";
 import { cell, findByToken, writeRow } from "@/lib/sheet";
 
 // Customer PO capture. The quote email's "Submit your PO number" link opens
@@ -28,4 +29,5 @@ export async function findForPO(token: string): Promise<POElevator | null> {
 // "Received" so the lifecycle moves on.
 export async function recordPO(row: number, poNumber: string, fileLink?: string): Promise<void> {
   await writeRow(row, { poNumber, ...(fileLink ? { poFile: fileLink } : {}), po: "Received" });
+  await afterWrite(row);
 }

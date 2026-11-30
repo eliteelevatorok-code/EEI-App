@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fillReport, type FinalizePayload } from "@/lib/fillForm";
 import { saveReportFile } from "@/lib/google";
+import { afterWrite } from "@/lib/advance";
 import { findRowByOkla, markInspected, rowToElevator, setReportFile } from "@/lib/roster";
 import { missingForForm } from "@/lib/tech";
 import { NoSuchRow, cell, readRow, requireElevatorRow } from "@/lib/sheet";
@@ -154,6 +155,8 @@ async function finish(payload: FinalizePayload): Promise<Response> {
   } catch (err) {
     drive = "failed: " + (err instanceof Error ? err.message : "unknown");
   }
+
+  await afterWrite(sheetRow);
 
   return new Response(Buffer.from(pdf), {
     status: 200,

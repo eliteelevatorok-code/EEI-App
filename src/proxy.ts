@@ -18,7 +18,7 @@ export function sameOrigin(origin: string | null, host: string): boolean {
 // middleware.ts). Public routes never require sign-in: the customer/maintenance
 // pages (PO, maint, pay, report) are opened from emails and authorized by the
 // random link token in the address; the scheduler endpoints (push/run,
-// push/problem, invoice/run, switches/master, payments/log) are authorized by the secret in
+// push/problem, invoice/run, switches/master, payments/log, lifecycle/tick) are authorized by the secret in
 // schedulerKey.ts. /privacy is public for Google (and Intuit), /terms for Intuit; /api/push/ack only writes a
 // log line when an alert reaches a phone (the app may be closed then); /api/pagelog only logs a line for a real
 // link code (customer page tracker, src/lib/pageLog.ts).
@@ -44,6 +44,7 @@ const isPublic = createRouteMatcher([
   "/api/invoice/run",
   "/api/switches/master",
   "/api/payments/log",
+  "/api/lifecycle/tick",
   "/api/pagelog",
 ]);
 

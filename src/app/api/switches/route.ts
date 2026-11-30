@@ -1,3 +1,4 @@
+import { afterMasterOn, afterWrite } from "@/lib/advance";
 import { FIRST_ROW, NoSuchRow, requireElevatorRow, writeRow } from "@/lib/sheet";
 import { automationSilentSince, masterFrom, readSwitches, setMaster, setElevatorSwitch } from "@/lib/switches";
 import { readConfig } from "@/lib/config";
@@ -46,6 +47,7 @@ export async function POST(req: Request) {
         return Response.json({ error: "Master shut-off needs confirm:\"STOP\"" }, { status: 400 });
       }
       await setMaster(body.on);
+      if (body.on) await afterMasterOn();
       return Response.json({ ok: true, master: body.on });
     }
 
@@ -59,9 +61,11 @@ export async function POST(req: Request) {
       const at = await requireElevatorRow(row as number, body.okla); // the right elevator, even if rows moved
       if (body.target === "quotePO") {
         await writeRow(at, { moneyPath: body.on ? "Quote to PO to invoice" : "Invoice only" });
+        await afterWrite(at);
         return Response.json({ ok: true, row: at, on: body.on });
       }
       await setElevatorSwitch(at, body.on);
+      await afterWrite(at);
       return Response.json({ ok: true, row: at, on: body.on });
     }
 
