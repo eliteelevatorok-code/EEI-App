@@ -182,6 +182,24 @@ export async function appendRow(range: string, values: string[]): Promise<number
   return m ? parseInt(m[1], 10) : null;
 }
 
+// Delete one row from a tab (shifts the rows below it up). The header row (1)
+// is never deleted. Used to archive an elevator off Elevators, and to take it
+// off the Removed tab when it's restored.
+export async function deleteSheetRow(tab: string, row: number): Promise<void> {
+  if (!Number.isInteger(row) || row < 2) throw new Error("Can't delete that row.");
+  await guard(`'${tab.replace(/'/g, "''")}'!A${row}`);
+  const meta = await sheets<{ sheets?: { properties?: { title?: string; sheetId?: number } }[] }>({
+    url: `${SHEET_URL}?fields=sheets.properties(title,sheetId)`,
+  });
+  const sheetId = (meta.sheets ?? []).find((s) => s.properties?.title === tab)?.properties?.sheetId;
+  if (sheetId == null) throw new Error(`No tab named ${tab}.`);
+  await sheets({
+    url: `${SHEET_URL}:batchUpdate`,
+    method: "POST",
+    data: { requests: [{ deleteDimension: { range: { sheetId, dimension: "ROWS", startIndex: row - 1, endIndex: row } } }] },
+  }, false);
+}
+
 // Make sure a tab exists on the dashboard (adding it, with its header row, if
 // not). Remembered for the life of the server, so it's checked once.
 // Every tab's name, in sheet order (the daily backup reads them all).

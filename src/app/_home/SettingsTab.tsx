@@ -5,8 +5,9 @@ import { getInstallState, subscribeInstall, triggerInstall } from "@/lib/pwa-ins
 import { alertsState, enableAlerts, type AlertState } from "@/lib/push-client";
 import { FONT_SCALES, FONT_SCALE_LABELS, currentFontScale, saveFontScale } from "@/lib/prefs";
 import { DASHBOARD_URL } from "@/lib/dashboard";
+import { refreshRoster } from "@/lib/roster-store";
 import { Button, Chips, Glass, Pill, Screen, SectionLabel, Title, buzz } from "@/components/ui";
-import { AutomationSilent, dayOf, useAutomationStatus } from "./shared";
+import { AutomationSilent, dayOf, humanDate, useAutomationStatus } from "./shared";
 
 // The Settings tab.
 
@@ -126,6 +127,85 @@ function CalendlyCard() {
           <a href={c.link} target="_blank" rel="noopener noreferrer" className="btn btn-secondary mt-2.5 w-full">
             Open the booking page
           </a>
+        )}
+      </Glass>
+    </>
+  );
+}
+
+
+type RemovedItem = { row: number; okla: string; building: string; city: string; archivedAt: string };
+
+function whenArchived(iso: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return humanDate(iso) || iso;
+  return d.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function RemovedList() {
+  const [items, setItems] = useState<RemovedItem[] | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  useEffect(() => {
+    let gone = false;
+    call("/api/elevators/removed")
+      .then((r) => r.json())
+      .then((d: { items?: RemovedItem[]; error?: string }) => {
+        if (gone) return;
+        if (!d.items) throw new Error(d.error || "Couldn't load removed elevators.");
+        setItems(d.items);
+      })
+      .catch((e: unknown) => {
+        if (!gone) setError(e instanceof Error ? e.message : "Couldn't load removed elevators.");
+      });
+    return () => {
+      gone = true;
+    };
+  }, []);
+  const restore = async (okla: string) => {
+    setBusy(okla);
+    setError("");
+    try {
+      await postJson("/api/elevators/restore", { okla });
+      buzz();
+      setItems((cur) => (cur ?? []).filter((i) => i.okla !== okla));
+      void refreshRoster();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't restore it.");
+    } finally {
+      setBusy("");
+    }
+  };
+  return (
+    <>
+      <SectionLabel>Removed</SectionLabel>
+      <Glass pad>
+        <p className="mb-3 text-sm text-ink-3">
+          Elevators taken out of the app are parked here. Restore puts one back on the list.
+        </p>
+        {error && <p className="mb-3 text-sm font-semibold text-danger">{error}</p>}
+        {items === null && !error && <p className="text-sm text-ink-3">Checking…</p>}
+        {items && items.length === 0 && <p className="text-sm text-ink-3">None right now.</p>}
+        {items && items.length > 0 && (
+          <ul className="divide-y divide-line">
+            {items.map((i) => (
+              <li key={`${i.okla}-${i.row}`} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                <div className="min-w-0">
+                  <div className="truncate text-[15px] font-semibold">{i.building || "Elevator"}</div>
+                  <div className="text-sm text-ink-3">OK# {i.okla}{i.city ? ` · ${i.city}` : ""}{i.archivedAt ? ` · ${whenArchived(i.archivedAt)}` : ""}</div>
+                </div>
+                <Button
+                  variant="soft"
+                  className="shrink-0 px-4 py-2.5 text-sm"
+                  disabled={busy === i.okla}
+                  onClick={() => void restore(i.okla)}
+                >
+                  {busy === i.okla ? "Restoring…" : "Restore"}
+                </Button>
+              </li>
+            ))}
+          </ul>
         )}
       </Glass>
     </>
@@ -327,6 +407,8 @@ export function SettingsTab({ onLogout }: { onLogout: () => Promise<void> }) {
         </a>
         <p className="mt-3 text-sm text-ink-3">Each elevator has its own switch on its profile.</p>
       </Glass>
+
+      <RemovedList />
 
       <SectionLabel>Account</SectionLabel>
       <Button

@@ -17,12 +17,14 @@ export function Profile({
   backLabel,
   onBack,
   onStartReport,
+  onRemoved,
 }: {
   elevator: Elevator;
   onChange: (e: Elevator) => void; // a saved edit — the app keeps it, so the profile is right after a report and back
   backLabel: string; // the tab this was opened from ("Today", "Elevators", "Money")
   onBack: () => void;
   onStartReport: () => void;
+  onRemoved: () => void; // after archive — leave the profile; the list drops this elevator
 }) {
   const e = elevator;
   const [editing, setEditing] = useState<LifecycleStage | null>(null);
@@ -34,6 +36,9 @@ export function Profile({
   const [enteringSafety, setEnteringSafety] = useState(false);
   const [editingTech, setEditingTech] = useState(false);
   const [editingDetails, setEditingDetails] = useState(false);
+  const [rmStep, setRmStep] = useState<null | "ask" | "confirm">(null);
+  const [rmBusy, setRmBusy] = useState(false);
+  const [rmErr, setRmErr] = useState("");
   // Fast track: each pre-visit step's own time (if set), and the next step that still needs one.
   const [fastStep, setFastStep] = useState<FastStepKey | null>(null);
   const fastTimes = e.fastTrack ?? {};
@@ -431,6 +436,50 @@ export function Profile({
             setEditingDetails(false);
           }}
         />
+      )}
+
+      <SectionLabel>Remove</SectionLabel>
+      <p className="mb-3 text-sm text-ink-3">
+        Takes this elevator off the list and parks it on the Removed tab in Settings. You can put it back later — it isn&apos;t deleted for good.
+      </p>
+      <Button variant="danger" full onClick={() => { setRmErr(""); setRmStep("ask"); }}>
+        Remove this elevator
+      </Button>
+      {rmStep === "ask" && (
+        <ConfirmDialog
+          danger
+          title={`Remove ${e.building}?`}
+          confirmLabel="Continue"
+          onCancel={() => setRmStep(null)}
+          onConfirm={() => setRmStep("confirm")}
+        >
+          OK# {e.okla} comes off Today, Elevators, and Money. You&apos;ll confirm once more.
+        </ConfirmDialog>
+      )}
+      {rmStep === "confirm" && (
+        <ConfirmDialog
+          danger
+          title="Confirm remove"
+          confirmLabel="Remove it"
+          busyLabel="Removing…"
+          busy={rmBusy}
+          error={rmErr}
+          onCancel={() => { if (!rmBusy) setRmStep(null); }}
+          onConfirm={async () => {
+            setRmBusy(true);
+            setRmErr("");
+            try {
+              await postJson("/api/elevators/remove", { row: e.row, okla: e.okla, confirm: "REMOVE" });
+              buzz();
+              onRemoved();
+            } catch (err) {
+              setRmErr(err instanceof Error ? err.message : "Couldn't remove it.");
+              setRmBusy(false);
+            }
+          }}
+        >
+          Move <span className="font-semibold text-ink">{e.building}</span> (OK# {e.okla}) to the Removed tab now? You can restore it from Settings.
+        </ConfirmDialog>
       )}
     </Screen>
   );
