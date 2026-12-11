@@ -152,6 +152,8 @@ export const STEPS: ViolationStep[] = [
     items: [
       "Restore firefighter service Phase I & II -- 17.1-2.27.3,-FF",
       "Fire alarm initiating devices shall recall elevator to proper landing when activated -- 17.1-2.27.3.2,-FF",
+      // Added by Robert himself on the state form's "additional violations" page (no " -- ", no tag there).
+      "Requires firefighter service to be installed to all elevators that travel more then twenty-five(25) feet -- 17.3-3.11.3",
       "Require signs and data plates damaged or illegible must be replaced -- 17.1-8.6.1.6.7,-MISC",
       "Install sign to info passengers not to use elevator in case of fire -- 17.1-2.27.9,-MISC",
       "Car Emergency Systems shall be maintained (lights, communication and ventilation) -- 17.1-8.6.4.15,-MISC",

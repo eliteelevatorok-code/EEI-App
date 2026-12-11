@@ -6,10 +6,10 @@ import { FORM_LINES, formLines } from "@/lib/formLines";
 import { fillReport, type FinalizePayload } from "@/lib/fillForm";
 
 describe("Robert's violation list", () => {
-  it("has 55 / 20 / 25 / 17 / 11 items in STEP I–V (128 total)", () => {
+  it("has 55 / 20 / 25 / 17 / 12 items in STEP I–V (129 total)", () => {
     expect(STEPS.map((s) => s.step)).toEqual(["STEP I", "STEP II", "STEP III", "STEP IV", "STEP V"]);
-    expect(STEPS.map((s) => s.items.length)).toEqual([55, 20, 25, 17, 11]);
-    expect(VIOLATIONS).toHaveLength(128);
+    expect(STEPS.map((s) => s.items.length)).toEqual([55, 20, 25, 17, 12]);
+    expect(VIOLATIONS).toHaveLength(129);
     expect(VIOLATIONS).toEqual(STEPS.flatMap((s) => s.items));
   });
 
@@ -21,6 +21,17 @@ describe("Robert's violation list", () => {
       "STEP I — Machine room inspection. This is where test, maintenance, monthly firefighter documents are located also elevator drive unit serial number and ID number.",
     );
     expect(STEPS.every((s) => s.description.trim().length > 0)).toBe(true);
+  });
+
+  it("has the state form's extra firefighter item in STEP V, right after the two FF items", () => {
+    const v = STEPS[4].items;
+    expect(v[1]).toBe("Fire alarm initiating devices shall recall elevator to proper landing when activated -- 17.1-2.27.3.2,-FF");
+    const extra = "Requires firefighter service to be installed to all elevators that travel more then twenty-five(25) feet -- 17.3-3.11.3";
+    expect(v[2]).toBe(extra);
+    expect(parseViolation(extra)).toEqual({
+      text: "Requires firefighter service to be installed to all elevators that travel more then twenty-five(25) feet",
+      code: "17.3-3.11.3",
+    });
   });
 
   it("has no duplicates", () => {
@@ -45,9 +56,9 @@ describe("state form with violations from every step", () => {
   it("counts one line per violation, whichever step it came from", () => {
     const oneEach = STEPS.map((s) => mk(s.items[s.items.length - 1]));
     expect(formLines({ added: oneEach }).lines).toHaveLength(5);
-    // A long item carries on to the next line, so all 128 take more than 128 lines.
+    // A long item carries on to the next line, so all 129 take more than 129 lines.
     const all = VIOLATIONS.map(mk);
-    expect(formLines({ added: all }).lines.length).toBeGreaterThanOrEqual(128);
+    expect(formLines({ added: all }).lines.length).toBeGreaterThanOrEqual(129);
     for (const raw of VIOLATIONS) expect(formLines({ added: [mk(raw)] }).lines.length).toBeGreaterThanOrEqual(1);
     expect(formLines({ added: all }).lines.length > FORM_LINES).toBe(true);
   });
