@@ -10,6 +10,7 @@ import { inspectionBlocked } from "@/lib/inOrder";
 import { dispositionFor, reportFileName } from "@/lib/reportName";
 import { certConflict, inspectionDateProblem, monthYearProblem, nextDue, noCertificate, noDueDate } from "@/lib/reportRules";
 import { parseIso, yyyy } from "@/lib/dates";
+import { filedViolations, recordFiledReport } from "@/lib/violationUse";
 
 export const runtime = "nodejs";
 
@@ -157,6 +158,15 @@ async function finish(payload: FinalizePayload): Promise<Response> {
   }
 
   await afterWrite(sheetRow);
+
+  // Remember this filed report's violations for the picker's "Most used" list
+  // (src/lib/violationUse.ts). Only once the report itself is saved; a failure
+  // here never affects the finished report.
+  if (drive === "ok" && driveLink) {
+    await recordFiledReport(String(okla), dateText, filedViolations(r.added)).catch((err) =>
+      console.error("[violation use] couldn't record the filed report:", err),
+    );
+  }
 
   return new Response(Buffer.from(pdf), {
     status: 200,
