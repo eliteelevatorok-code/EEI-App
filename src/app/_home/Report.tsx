@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { patchElevator, refreshRoster } from "@/lib/roster-store";
 import { call } from "@/lib/net";
 import { CERT_ISSUE, CONDITIONS, CYCLES, INSPECTION_TYPES, type AddedViolation, type Elevator } from "@/lib/data";
-import { VHEAD, VIOLATIONS, parseViolation } from "@/lib/violations";
+import { STEPS, parseViolation } from "@/lib/violations";
 import { FORM_BASICS, missingForForm } from "@/lib/tech";
 import { formLines } from "@/lib/formLines";
 import { monthYearProblem, noCertificate, noDueDate, typeMonthYear } from "@/lib/reportRules";
@@ -24,7 +24,11 @@ function ViolationSheet({
 }) {
   const [q, setQ] = useState("");
   const query = q.trim().toLowerCase();
-  const list = VIOLATIONS.filter((v) => !query || v.toLowerCase().includes(query));
+  // Grouped under each step's heading, in Robert's order. Searching looks across
+  // every step; a step with no match is left out.
+  const groups = STEPS.map((s) => ({ ...s, items: s.items.filter((v) => !query || v.toLowerCase().includes(query)) })).filter(
+    (s) => s.items.length > 0,
+  );
   return (
     <Sheet onClose={onClose}>
       <div className="sheet-header">
@@ -36,26 +40,33 @@ function ViolationSheet({
         </div>
         <input className="input" placeholder="Search the list" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
       </div>
-      <p className="my-3 rounded-control bg-fill p-3 text-sm leading-relaxed text-ink-2">{VHEAD}</p>
-      <div className="flex flex-col gap-2">
-        {list.map((raw) => {
-          const p = parseViolation(raw);
-          const picked = addedRaws.has(raw);
-          return (
-            <button
-              key={raw}
-              onClick={() => onToggle(raw)}
-              className={"tile p-3.5 text-left text-[15px] " + (picked ? "tile-on" : "")}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <span>{p.text}</span>
-                {picked && <span className="shrink-0 text-xs font-semibold text-accent-ink">Added</span>}
-              </div>
-              <code className="mt-1 block font-mono text-xs text-ink-3">{p.code}</code>
-            </button>
-          );
-        })}
-      </div>
+      {groups.length === 0 && <p className="my-3 text-sm text-ink-2">Nothing on the list matches.</p>}
+      {groups.map((g) => (
+        <section key={g.step}>
+          <p className="my-3 rounded-control bg-fill p-3 text-sm leading-relaxed text-ink-2">
+            <span className="font-semibold text-ink">{g.step}</span> — {g.description}
+          </p>
+          <div className="flex flex-col gap-2">
+            {g.items.map((raw) => {
+              const p = parseViolation(raw);
+              const picked = addedRaws.has(raw);
+              return (
+                <button
+                  key={raw}
+                  onClick={() => onToggle(raw)}
+                  className={"tile p-3.5 text-left text-[15px] " + (picked ? "tile-on" : "")}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span>{p.text}</span>
+                    {picked && <span className="shrink-0 text-xs font-semibold text-accent-ink">Added</span>}
+                  </div>
+                  {p.code && <code className="mt-1 block font-mono text-xs text-ink-3">{p.code}</code>}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ))}
     </Sheet>
   );
 }
