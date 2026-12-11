@@ -200,6 +200,23 @@ export async function deleteSheetRow(tab: string, row: number): Promise<void> {
   }, false);
 }
 
+// Make sure a tab has at least `count` columns (adds the missing ones on the right).
+// Only ever appends — nothing is inserted or moved.
+export async function ensureColumns(tab: string, count: number): Promise<void> {
+  const meta = await sheets<{ sheets?: { properties?: { title?: string; sheetId?: number; gridProperties?: { columnCount?: number } } }[] }>({
+    url: `${SHEET_URL}?fields=sheets.properties(title,sheetId,gridProperties.columnCount)`,
+  });
+  const p = (meta.sheets ?? []).find((s) => s.properties?.title === tab)?.properties;
+  if (p?.sheetId == null) throw new Error(`No tab named ${tab}.`);
+  const have = p.gridProperties?.columnCount ?? 0;
+  if (have >= count) return;
+  await sheets({
+    url: `${SHEET_URL}:batchUpdate`,
+    method: "POST",
+    data: { requests: [{ appendDimension: { sheetId: p.sheetId, dimension: "COLUMNS", length: count - have } }] },
+  }, false);
+}
+
 // Make sure a tab exists on the dashboard (adding it, with its header row, if
 // not). Remembered for the life of the server, so it's checked once.
 // Every tab's name, in sheet order (the daily backup reads them all).

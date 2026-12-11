@@ -74,6 +74,7 @@ export function rowToElevator(r: string[], row: number): Elevator {
     lastReport: cell(r, "lastReport") || cell(r, "reportFile"),
     notes: cell(r, "notes"),
     poNumber: cell(r, "poNumber"),
+    folder: cell(r, "folder"),
     fastTrack: Object.fromEntries(FAST_ORDER.filter((k) => cell(r, FAST_COL[k])).map((k) => [k, cell(r, FAST_COL[k])])),
     row, // the sheet row, so later writes land on the right line
     lifecycle: LIFECYCLE_DEFS.map((d): LifecycleStage => ({
@@ -127,7 +128,7 @@ export type NewElevatorInput = {
   contact: string; email: string; phone: string; maintCo: string; maintContact: string;
   maintEmail: string; maintPhone: string; type: string; floors: string; cycle: string;
   price: string; moneyPath: string; due: string;
-} & Partial<Record<TechKey, string>>; // + the state-form details, if known
+} & Partial<Record<TechKey, string>> & { folder?: string }; // + the state-form details and folder, if known
 
 // Add a new elevator as a new row (A–R). Lifecycle cells start blank — the
 // automation fills them over time. Also stamps a random link token so the
@@ -142,6 +143,7 @@ export async function appendElevator(f: NewElevatorInput): Promise<number | null
   if (row) {
     const extra: Partial<Record<Col, string>> = { token: newLinkToken() };
     for (const t of TECH) if (f[t.key]) extra[t.key] = f[t.key];
+    if (f.folder) extra.folder = f.folder;
     try {
       await writeRow(row, extra);
     } catch {

@@ -27,7 +27,7 @@ export const ELEVATOR_HEADERS = [
   "Fast track: scheduling at (UTC)", "Fast track: access at (UTC)",
   "Booking: picked time (UTC)", "Booking: Calendly event", "Scheduling sent at (UTC)",
   "Nature of business", "Hoistway location", "Device location in hoistway", "Owner attention",
-  "Booking reminder (automatic, leave alone)",
+  "Booking reminder (automatic, leave alone)", "Folder",
 ] as const;
 
 // 0 → "A", 25 → "Z", 26 → "AA", …

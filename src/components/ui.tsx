@@ -140,7 +140,7 @@ export function Segmented<T extends string>({
   const i = Math.max(0, options.findIndex(([v]) => v === value));
   return (
     <div className="segmented">
-      <div className="segmented-thumb" style={{ transform: `translateX(${i * 100}%)` }} />
+      <div className="segmented-thumb" style={{ width: `calc((100% - 8px) / ${options.length})`, transform: `translateX(${i * 100}%)` }} />
       {options.map(([v, label]) => (
         <button
           key={v}
