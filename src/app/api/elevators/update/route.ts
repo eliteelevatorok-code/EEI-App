@@ -1,7 +1,7 @@
 import { afterWrite } from "@/lib/advance";
 import { firstProblem } from "@/lib/fields";
 import { LayoutError } from "@/lib/layout";
-import { FIRST_ROW, NoSuchRow, cell, readRow, requireElevatorRow, writeRow, type Col } from "@/lib/sheet";
+import { FIRST_ROW, NoSuchRow, cell, ensureFolderHeader, readRow, requireElevatorRow, writeRow, type Col } from "@/lib/sheet";
 
 export const runtime = "nodejs";
 
@@ -14,7 +14,7 @@ export const runtime = "nodejs";
 const ALLOWED: Col[] = [
   "building", "area", "city", "account", "contact", "email", "phone",
   "maintCo", "maintContact", "maintEmail", "maintPhone", "type", "floors",
-  "cycle", "price", "moneyPath", "due", "notes", "poNumber",
+  "cycle", "price", "moneyPath", "due", "notes", "poNumber", "folder",
 ];
 
 export async function POST(req: Request) {
@@ -38,6 +38,7 @@ export async function POST(req: Request) {
   if (problem) return Response.json({ error: problem }, { status: 400 });
   try {
     const row = await requireElevatorRow(body.row as number, okla);
+    if ("folder" in values) await ensureFolderHeader(); // first folder ever: add the BZ column + header
     if (body.from && typeof body.from === "object") {
       const r = await readRow(row);
       const moved = (Object.keys(values) as Col[]).filter(

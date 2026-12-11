@@ -6,6 +6,8 @@ import { computeCycle, computePrice, formatPrice } from "@/lib/pricing";
 import { DEVICE_TYPE_CODE, ENTITY_TYPE_CODE, MACHINE_TYPE_CODE } from "@/lib/formCodes";
 import { TECH, TECH_KEYS, type TechKey, type TechKind } from "@/lib/tech";
 import { fieldProblems } from "@/lib/fields";
+import { copyFields } from "@/lib/folders";
+import { FolderPicker } from "./FolderPicker";
 import { Button, Chips, Field, Glass, Screen, SectionLabel, Title, TopBar, buzz } from "@/components/ui";
 
 // The "New elevator" screen.
@@ -28,12 +30,12 @@ type NewForm = {
   okla: string; building: string; account: string; type: string; floors: string; cycle: string; due: string;
   city: string; area: string; contact: string; email: string; phone: string;
   maintCo: string; maintContact: string; maintEmail: string; maintPhone: string;
-  price: string; moneyPath: string;
+  price: string; moneyPath: string; folder: string;
 } & Record<TechKey, string>; // + the state-form details (saved on the dashboard, AQ–BK)
 const BLANK_FORM: NewForm = {
   okla: "", building: "", account: "", type: "", floors: "", cycle: "", due: "",
   city: "", area: "", contact: "", email: "", phone: "",
-  maintCo: "", maintContact: "", maintEmail: "", maintPhone: "", price: "", moneyPath: "",
+  maintCo: "", maintContact: "", maintEmail: "", maintPhone: "", price: "", moneyPath: "", folder: "",
   ...(Object.fromEntries(TECH_KEYS.map((k) => [k, ""])) as Record<TechKey, string>),
 };
 
@@ -107,9 +109,25 @@ export function TechFields({
   );
 }
 
-export function NewElevator({ onBack, onCreated }: { onBack: () => void; onCreated: (e: Elevator) => void }) {
-  const [f, setF] = useState<NewForm>(BLANK_FORM);
-  const [annual, setAnnual] = useState(false); // hospital/nursing-home/mobility exception
+// `from`: "Copy to new elevator" — start with that elevator's site info (see copyFields).
+export function NewElevator({
+  from,
+  folders,
+  onBack,
+  onCreated,
+}: {
+  from?: Elevator | null;
+  folders: string[];
+  onBack: () => void;
+  onCreated: (e: Elevator) => void;
+}) {
+  const [start] = useState(() => {
+    if (!from) return { form: BLANK_FORM, annual: false };
+    const { annual, ...fields } = copyFields(from);
+    return { form: { ...BLANK_FORM, ...fields }, annual };
+  });
+  const [f, setF] = useState<NewForm>(start.form);
+  const [annual, setAnnual] = useState(start.annual); // hospital/nursing-home/mobility exception
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
@@ -132,7 +150,7 @@ export function NewElevator({ onBack, onCreated }: { onBack: () => void; onCreat
       setErr("Oklahoma #, Building, and Account are required.");
       return;
     }
-    const payload = { ...f, cycle, price: price == null ? "" : `$${price}` };
+    const payload = { ...f, cycle, price: price == null ? f.price : `$${price}` };
     const problems = fieldProblems(payload);
     if (Object.keys(problems).length) {
       setFieldErr(problems);
@@ -161,6 +179,7 @@ export function NewElevator({ onBack, onCreated }: { onBack: () => void; onCreat
         floors,
         cycle: cycleNum,
         due: f.due,
+        folder: f.folder,
         row: data.row ?? undefined,
         lifecycle: [],
         carried: carriedFromForm(f),
@@ -179,6 +198,12 @@ export function NewElevator({ onBack, onCreated }: { onBack: () => void; onCreat
     <Screen>
       <TopBar back={{ label: "Elevators", onClick: onBack }} />
       <Title eyebrow="Add to the dashboard">New elevator</Title>
+      {from && (
+        <p className="mt-3 rounded-field bg-accent-soft px-3.5 py-3 text-sm text-accent-ink">
+          Copied from {from.building} (OK # {from.okla}). Type this elevator&apos;s own OK #, serial number and other
+          unit details below. Nothing from its emails, quote, report or invoice is copied.
+        </p>
+      )}
 
       <SectionLabel>Identity</SectionLabel>
       <Glass pad>
@@ -214,6 +239,11 @@ export function NewElevator({ onBack, onCreated }: { onBack: () => void; onCreat
           elevator&apos;s profile.
         </p>
         <TechFields values={f} errors={fieldErr} onChange={(k, v) => set(k, v)} />
+      </Glass>
+
+      <SectionLabel>Folder</SectionLabel>
+      <Glass pad>
+        <FolderPicker value={f.folder} folders={folders} onChange={(v) => set("folder", v)} />
       </Glass>
 
       <SectionLabel>Location & contact</SectionLabel>

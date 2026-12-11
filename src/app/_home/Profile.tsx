@@ -7,6 +7,7 @@ import { APRIL, isAmerican } from "@/lib/records";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button, CheckIcon, DueDot, Glass, InfoRow, List, Pill, Screen, SectionLabel, Title, Toggle, TopBar, buzz } from "@/components/ui";
 import { DetailsEditor, FastTrackSheet, LifecycleEditor, SafetyEditor, TechEditor, fastInputs, lifecycleLooks, nextSteps, useNow, whenText } from "./ProfileEditors";
+import { FolderSheet } from "./FolderPicker";
 import { daysUntil, humanDate, inspectWhy, stage } from "./shared";
 
 // One elevator's profile screen.
@@ -18,6 +19,8 @@ export function Profile({
   onBack,
   onStartReport,
   onRemoved,
+  onCopy,
+  folders,
 }: {
   elevator: Elevator;
   onChange: (e: Elevator) => void; // a saved edit — the app keeps it, so the profile is right after a report and back
@@ -25,6 +28,8 @@ export function Profile({
   onBack: () => void;
   onStartReport: () => void;
   onRemoved: () => void; // after archive — leave the profile; the list drops this elevator
+  onCopy: () => void; // open New elevator prefilled from this one
+  folders: string[]; // the folder names in use, for "Move to folder"
 }) {
   const e = elevator;
   const [editing, setEditing] = useState<LifecycleStage | null>(null);
@@ -35,6 +40,7 @@ export function Profile({
   const [enteringSafety, setEnteringSafety] = useState(false);
   const [editingTech, setEditingTech] = useState(false);
   const [editingDetails, setEditingDetails] = useState(false);
+  const [movingFolder, setMovingFolder] = useState(false);
   const [rmStep, setRmStep] = useState<null | "ask" | "confirm">(null);
   const [rmBusy, setRmBusy] = useState(false);
   const [rmErr, setRmErr] = useState("");
@@ -127,6 +133,9 @@ export function Profile({
       </div>
       <Button full variant="secondary" onClick={() => setEditingDetails(true)} className="mt-4">
         Edit details
+      </Button>
+      <Button full variant="secondary" onClick={onCopy} className="mt-2.5">
+        Copy to new elevator
       </Button>
 
       {/* What to do next — where a tapped phone alert lands you */}
@@ -370,6 +379,30 @@ export function Profile({
         <InfoRow label="Phone">{e.phone ? <a className="text-accent-ink" href={`tel:${e.phone}`}>{e.phone}</a> : "—"}</InfoRow>
         <InfoRow label="Email">{e.email ? <a className="text-accent-ink" href={`mailto:${e.email}`}>{e.email}</a> : "—"}</InfoRow>
       </List>
+
+      <SectionLabel>Folder</SectionLabel>
+      <List>
+        <div className="row justify-between">
+          <div className="min-w-0">
+            <div className="truncate text-[15px]">{e.folder?.trim() || "No folder"}</div>
+            <div className="text-sm text-ink-3">Folders sort the Elevators list</div>
+          </div>
+          <Button variant="soft" className="shrink-0 px-4 py-2.5 text-sm" onClick={() => setMovingFolder(true)}>
+            Move
+          </Button>
+        </div>
+      </List>
+      {movingFolder && (
+        <FolderSheet
+          elevator={e}
+          folders={folders}
+          onClose={() => setMovingFolder(false)}
+          onSaved={(next) => {
+            onChange(next);
+            setMovingFolder(false);
+          }}
+        />
+      )}
 
       <SectionLabel>Maintenance company</SectionLabel>
       <List>

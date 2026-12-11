@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { FastStepKey } from "@/lib/fasttrack";
-import { readRange, writeCells } from "@/lib/google";
+import { ensureColumns, readRange, writeCells } from "@/lib/google";
 import { letter } from "@/lib/layout";
 
 // The dashboard's Elevators tab — the ONE place that knows which column holds
@@ -61,6 +61,9 @@ export const COL = {
   // Make sends it 14 days after the scheduling email if no visit is booked
   // (Robert, 2026-10-29). Cleared by the yearly reset and whenever Scheduling is set.
   bookingNudge: 76,
+  // BZ: the folder Robert filed this elevator under (the app only — Make never
+  // reads it). Appended after BY; never insert or move columns (AG is a formula).
+  folder: 77,
 } as const;
 export type Col = keyof typeof COL;
 
@@ -70,12 +73,12 @@ export const FAST_COL: Record<FastStepKey, Col> = {
 };
 
 export { letter };
-const LAST = letter(COL.bookingNudge); // read this far to get every column the app uses
+const LAST = letter(COL.folder); // read this far to get every column the app uses
 
 // One trimmed cell from a row that was read from the sheet.
 export const cell = (row: string[], c: Col) => (row[COL[c]] ?? "").trim();
 
-// Every elevator row (A..BK). Array index i is sheet row FIRST_ROW + i.
+// Every elevator row (A..BZ). Array index i is sheet row FIRST_ROW + i.
 export const readRows = () => readRange(`${TAB}!A${FIRST_ROW}:${LAST}`);
 
 // One elevator row (A..BK), or [] if it's blank or past the end of the sheet.
@@ -132,6 +135,28 @@ export const schedSentTime = (s: string) => {
   const t = Date.parse(s.replace(/^sent\s+/, ""));
   return Number.isNaN(t) ? null : t;
 };
+
+// The Folder column (BZ) sits after the old last column, so an older sheet has
+// no header there — and may not even have the column. The first time a folder is
+// saved, add the column if the tab is too narrow and write the "Folder" header.
+// Remembered for the life of the server, so it's checked once.
+let folderHeaderOk = false;
+export async function ensureFolderHeader(): Promise<void> {
+  if (folderHeaderOk) return;
+  const a1 = `${TAB}!${letter(COL.folder)}1`;
+  let have = "";
+  try {
+    have = (await readRange(a1))[0]?.[0] ?? "";
+  } catch (err) {
+    if (!/grid limits/i.test(err instanceof Error ? err.message : "")) throw err; // column not in the tab yet
+  }
+  if (!have.trim()) {
+    await ensureColumns(TAB, COL.folder + 1);
+    await writeCells([[a1, "Folder"]]);
+  }
+  folderHeaderOk = true;
+}
+export const resetFolderHeaderCheck = () => { folderHeaderOk = false; }; // tests only
 
 // Find the elevator whose link token matches. Used by the public pages opened
 // from emails (/po, /maint, /pay, /api/report). Null if the token is unknown.

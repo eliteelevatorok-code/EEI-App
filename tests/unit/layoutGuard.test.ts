@@ -8,7 +8,7 @@ vi.mock("google-auth-library", () => {
   class Client {
     async request(opts: { url: string; method?: string }) {
       calls.push(opts);
-      if (decodeURIComponent(opts.url).includes("Elevators!A1:BY1")) return { data: { values: [header] } };
+      if (decodeURIComponent(opts.url).includes("Elevators!A1:BZ1")) return { data: { values: [header] } };
       return { data: { values: [["x"]] } };
     }
     async getClient() { return this; }
@@ -24,13 +24,13 @@ describe("Elevators reads and writes stop when columns moved", () => {
   it("passes through on the normal layout", async () => {
     header = [...ELEVATOR_HEADERS];
     const g = await import("@/lib/google");
-    await expect(g.readRange("Elevators!A2:BY")).resolves.toEqual([["x"]]);
+    await expect(g.readRange("Elevators!A2:BZ")).resolves.toEqual([["x"]]);
   });
   it("refuses to write anywhere in Elevators after an inserted column", async () => {
     header = [...ELEVATOR_HEADERS]; header.splice(2, 0, "Region");
     const g = await import("@/lib/google");
     await expect(g.writeCells([["Elevators!Y5", "Inspected"]])).rejects.toThrow(/columns have moved/);
-    await expect(g.readRange("Elevators!A2:BY")).rejects.toThrow(/columns have moved/);
+    await expect(g.readRange("Elevators!A2:BZ")).rejects.toThrow(/columns have moved/);
     expect(calls.some((c) => c.method === "POST")).toBe(false);
   });
   it("other tabs keep working", async () => {

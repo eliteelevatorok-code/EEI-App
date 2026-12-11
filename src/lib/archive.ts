@@ -7,8 +7,13 @@ import { COL, TAB, cell, readRow } from "@/lib/sheet";
 // back. Nothing is hard-deleted.
 
 export const REMOVED_TAB = "Removed";
-const ARCHIVED_AT = letter(ELEVATOR_HEADERS.length);
-const ELEV_LAST = letter(ELEVATOR_HEADERS.length - 1);
+// The Removed tab keeps its original layout (A–BY, then "Archived at" in BZ) so rows
+// already parked there still read right. Columns added to Elevators after that
+// (Folder, BZ) are not carried over — a restored elevator comes back with no folder.
+const ARCHIVE_COLS = COL.bookingNudge + 1;
+const ARCHIVE_HEADERS = ELEVATOR_HEADERS.slice(0, ARCHIVE_COLS);
+const ARCHIVED_AT = letter(ARCHIVE_COLS);
+const ELEV_LAST = letter(ARCHIVE_COLS - 1);
 
 export type RemovedElevator = {
   row: number;
@@ -24,7 +29,7 @@ export async function ensureRemovedTab(): Promise<void> {
   if (ready) return;
   await ensureTab(REMOVED_TAB, ["OK #"]);
   await writeCells(
-    [...ELEVATOR_HEADERS, "Archived at"].map((h, i) => [`'${REMOVED_TAB}'!${letter(i)}1`, h] as [string, string]),
+    [...ARCHIVE_HEADERS, "Archived at"].map((h, i) => [`'${REMOVED_TAB}'!${letter(i)}1`, h] as [string, string]),
     true,
   );
   ready = true;
@@ -41,7 +46,7 @@ export async function archiveElevator(row: number, okla: string): Promise<void> 
   const cells = await readRow(row);
   if (cell(cells, "okla") !== okla) throw new Error("That elevator isn't on this row anymore.");
   await ensureRemovedTab();
-  const copy = pad(cells, ELEVATOR_HEADERS.length);
+  const copy = pad(cells, ARCHIVE_COLS);
   // Next action is an ARRAYFORMULA on Elevators — don't store a stale value.
   copy[COL.nextAction] = "";
   copy.push(new Date().toISOString());
@@ -61,7 +66,7 @@ export async function listRemoved(): Promise<RemovedElevator[]> {
       okla,
       building: String(r[COL.building] ?? "").trim(),
       city: String(r[COL.city] ?? "").trim(),
-      archivedAt: String(r[ELEVATOR_HEADERS.length] ?? "").trim(),
+      archivedAt: String(r[ARCHIVE_COLS] ?? "").trim(),
     });
   });
   return out.reverse(); // newest first
@@ -83,7 +88,7 @@ export async function restoreElevator(okla: string): Promise<number> {
   rows.forEach((r, i) => {
     if (String(r[COL.okla] ?? "").trim() === want) {
       found = i + 2;
-      values = pad(r, ELEVATOR_HEADERS.length);
+      values = pad(r, ARCHIVE_COLS);
     }
   });
   if (found < 2) throw Object.assign(new Error(`${want} isn't on the Removed tab.`), { status: 404 });

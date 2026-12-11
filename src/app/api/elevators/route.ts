@@ -2,13 +2,14 @@ import { afterWrite } from "@/lib/advance";
 import { appendElevator, findRowByOkla, type NewElevatorInput } from "@/lib/roster";
 import { TECH_KEYS } from "@/lib/tech";
 import { firstProblem } from "@/lib/fields";
+import { ensureFolderHeader } from "@/lib/sheet";
 
 export const runtime = "nodejs";
 
 const FIELDS: (keyof NewElevatorInput)[] = [
   "okla", "building", "area", "city", "account", "contact", "email", "phone",
   "maintCo", "maintContact", "maintEmail", "maintPhone", "type", "floors", "cycle",
-  "price", "moneyPath", "due",
+  "price", "moneyPath", "due", "folder",
   ...TECH_KEYS, // the state-form details (serial, permit, owner, …) — saved so every report has them
 ];
 
@@ -36,6 +37,7 @@ export async function POST(req: Request) {
     if (await findRowByOkla(clean.okla)) {
       return Response.json({ error: `OK # ${clean.okla} is already on the dashboard.` }, { status: 409 });
     }
+    if (clean.folder) await ensureFolderHeader(); // first folder ever: add the BZ column + header
     const row = await appendElevator(clean);
     await afterWrite(row);
     return Response.json({ ok: true, okla: clean.okla, row });

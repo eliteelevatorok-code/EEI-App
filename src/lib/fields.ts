@@ -75,6 +75,7 @@ const RULES: Record<string, (v: string) => string | null> = {
   openings: (v) => (/^\d{1,3}$/.test(v) && +v >= 1 ? null : `Openings: "${v}" — a whole number like 2`),
   landings: (v) => (/^\d{1,3}$/.test(v) && +v >= 1 ? null : `# of landings: "${v}" — a whole number like 5`),
   installedYear: (v) => yearProblem(v, "Installed year"),
+  folder: (v) => (v.length <= 60 ? null : "Folder: keep the name under 60 characters"),
 };
 
 // One or more addresses separated by commas (Make's Gmail step takes a list).

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { dropElevator, patchElevator, refreshRoster } from "@/lib/roster-store";
 import { useClerk } from "@clerk/nextjs";
 import { type Elevator } from "@/lib/data";
+import { folderNames } from "@/lib/folders";
 import { AssistantButton } from "@/components/Assistant";
 import { ElevatorsIcon, MoneyIcon, SettingsIcon, TabBar, TodayIcon, go, ReloadIcon } from "@/components/ui";
 import { ElevatorsTab } from "./_home/ElevatorsTab";
@@ -41,6 +42,7 @@ function App() {
   });
   const [stage, setStage] = useState<Stage>("tabs");
   const [selected, setSelected] = useState<Elevator | null>(null);
+  const [copyFrom, setCopyFrom] = useState<Elevator | null>(null); // "Copy to new elevator" starts the New elevator form from this one
   // Where each tab was scrolled to, so coming back from an elevator lands you
   // where you were in the list.
   const scrollSpots = useRef<Record<string, number>>({});
@@ -125,7 +127,15 @@ function App() {
 
   let screen: React.ReactNode;
   if (stage === "new") {
-    screen = <NewElevator onBack={() => to("tabs")} onCreated={(e) => to("profile", e)} />;
+    screen = (
+      <NewElevator
+        key={copyFrom?.okla ?? "blank"}
+        from={copyFrom}
+        folders={folderNames(roster.accounts)}
+        onBack={() => to("tabs")}
+        onCreated={(e) => to("profile", e)}
+      />
+    );
   } else if ((stage === "profile" || (stage === "report" && !!live && inspectWhy(live) !== null)) && live) {
     screen = (
       <Profile
@@ -135,6 +145,11 @@ function App() {
         backLabel={TAB_LABEL[tab]}
         onBack={() => to("tabs")}
         onStartReport={() => to("report")}
+        folders={folderNames(roster.accounts)}
+        onCopy={() => {
+          setCopyFrom(live);
+          to("new");
+        }}
         onRemoved={() => {
           dropElevator(live.okla);
           to("tabs");
@@ -149,7 +164,17 @@ function App() {
   } else if (tab === "today") {
     screen = <TodayTab accounts={roster.accounts} error={roster.error} onPick={pick} />;
   } else if (tab === "elevators") {
-    screen = <ElevatorsTab accounts={roster.accounts} error={roster.error} onPick={pick} onNew={() => to("new")} />;
+    screen = (
+      <ElevatorsTab
+        accounts={roster.accounts}
+        error={roster.error}
+        onPick={pick}
+        onNew={() => {
+          setCopyFrom(null);
+          to("new");
+        }}
+      />
+    );
   } else if (tab === "money") {
     screen = <MoneyTab accounts={roster.accounts} error={roster.error} onPick={pick} />;
   } else {
