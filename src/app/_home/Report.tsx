@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { patchElevator, refreshRoster } from "@/lib/roster-store";
 import { call } from "@/lib/net";
 import { CERT_ISSUE, CONDITIONS, CYCLES, INSPECTION_TYPES, type AddedViolation, type Elevator } from "@/lib/data";
 import { STEPS, parseViolation } from "@/lib/violations";
+import { rankMostUsed } from "@/lib/violationRank";
 import { FORM_BASICS, missingForForm } from "@/lib/tech";
 import { formLines } from "@/lib/formLines";
 import { monthYearProblem, noCertificate, noDueDate, typeMonthYear } from "@/lib/reportRules";
@@ -13,6 +14,28 @@ import { TEMP_CERT, type ReportDraft, daysUntil, draftKey, freshReport, loadDraf
 
 // The inspection report screen.
 
+type Pane = "most" | "step";
+
+function ViolationItem({ raw, picked, count, onToggle }: { raw: string; picked: boolean; count?: number; onToggle: (raw: string) => void }) {
+  const p = parseViolation(raw);
+  return (
+    <button onClick={() => onToggle(raw)} className={"tile p-3.5 text-left text-[15px] " + (picked ? "tile-on" : "")}>
+      <div className="flex items-start justify-between gap-2">
+        <span>{p.text}</span>
+        {picked && <span className="shrink-0 text-xs font-semibold text-accent-ink">Added</span>}
+      </div>
+      <div className="mt-1 flex items-baseline justify-between gap-2">
+        {p.code ? <code className="font-mono text-xs text-ink-3">{p.code}</code> : <span />}
+        {count ? <span className="shrink-0 text-xs text-ink-3">used {count}×</span> : null}
+      </div>
+    </button>
+  );
+}
+
+// The violation picker. Opens on "Most used" (what Robert has put on filed
+// reports before, most often first); a swipe left, or the second tab, shows
+// "By step" — every item under its STEP I–V heading. Searching looks across
+// every item and shows one results list.
 function ViolationSheet({
   addedRaws,
   onToggle,
@@ -24,11 +47,65 @@ function ViolationSheet({
 }) {
   const [q, setQ] = useState("");
   const query = q.trim().toLowerCase();
+  const [pane, setPane] = useState<Pane>("most");
+  const [counts, setCounts] = useState<Record<string, number> | null>(null);
+  const track = useRef<HTMLDivElement>(null);
+  // Clearing a search brings the two panes back; put the one he was on back in view.
+  const searching = !!query;
+  useEffect(() => {
+    const el = track.current;
+    if (!searching && el && pane === "step") el.scrollLeft = el.clientWidth;
+    // Only when the search is cleared.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searching]);
+
+  useEffect(() => {
+    let live = true;
+    call("/api/violations/usage")
+      .then(async (res) => (res.ok ? ((await res.json()) as { counts?: Record<string, number> }).counts ?? {} : {}))
+      .catch(() => ({}))
+      .then((c) => live && setCounts(c));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const mostUsed = useMemo(() => rankMostUsed(counts ?? {}), [counts]);
   // Grouped under each step's heading, in Robert's order. Searching looks across
   // every step; a step with no match is left out.
   const groups = STEPS.map((s) => ({ ...s, items: s.items.filter((v) => !query || v.toLowerCase().includes(query)) })).filter(
     (s) => s.items.length > 0,
   );
+
+  function goTo(p: Pane) {
+    setPane(p);
+    const el = track.current;
+    if (el) el.scrollTo({ left: p === "most" ? 0 : el.clientWidth, behavior: "smooth" });
+  }
+  // Keep the tabs in step with a swipe.
+  function onSwipe() {
+    const el = track.current;
+    if (!el || !el.clientWidth) return;
+    const p: Pane = el.scrollLeft > el.clientWidth / 2 ? "step" : "most";
+    if (p !== pane) setPane(p);
+  }
+
+  const item = (raw: string, count?: number) => (
+    <ViolationItem key={raw} raw={raw} picked={addedRaws.has(raw)} count={count} onToggle={onToggle} />
+  );
+  const byStep = (
+    <>
+      {groups.map((g) => (
+        <section key={g.step}>
+          <p className="my-3 rounded-control bg-fill p-3 text-sm leading-relaxed text-ink-2">
+            <span className="font-semibold text-ink">{g.step}</span> — {g.description}
+          </p>
+          <div className="flex flex-col gap-2">{g.items.map((raw) => item(raw))}</div>
+        </section>
+      ))}
+    </>
+  );
+
   return (
     <Sheet onClose={onClose}>
       <div className="sheet-header">
@@ -39,34 +116,61 @@ function ViolationSheet({
           </Button>
         </div>
         <input className="input" placeholder="Search the list" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
-      </div>
-      {groups.length === 0 && <p className="my-3 text-sm text-ink-2">Nothing on the list matches.</p>}
-      {groups.map((g) => (
-        <section key={g.step}>
-          <p className="my-3 rounded-control bg-fill p-3 text-sm leading-relaxed text-ink-2">
-            <span className="font-semibold text-ink">{g.step}</span> — {g.description}
-          </p>
-          <div className="flex flex-col gap-2">
-            {g.items.map((raw) => {
-              const p = parseViolation(raw);
-              const picked = addedRaws.has(raw);
-              return (
-                <button
-                  key={raw}
-                  onClick={() => onToggle(raw)}
-                  className={"tile p-3.5 text-left text-[15px] " + (picked ? "tile-on" : "")}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <span>{p.text}</span>
-                    {picked && <span className="shrink-0 text-xs font-semibold text-accent-ink">Added</span>}
-                  </div>
-                  {p.code && <code className="mt-1 block font-mono text-xs text-ink-3">{p.code}</code>}
-                </button>
-              );
-            })}
+        {!query && (
+          <div className="mt-3 grid grid-cols-2 gap-1 rounded-full bg-fill p-1" role="tablist" aria-label="How to show the list">
+            {(
+              [
+                ["most", "Most used"],
+                ["step", "By step"],
+              ] as [Pane, string][]
+            ).map(([p, label]) => (
+              <button
+                key={p}
+                role="tab"
+                aria-selected={pane === p}
+                onClick={() => goTo(p)}
+                className={
+                  "min-h-10 rounded-full text-[15px] font-semibold transition-colors " +
+                  (pane === p ? "bg-white text-ink shadow-sm" : "text-ink-2")
+                }
+              >
+                {label}
+              </button>
+            ))}
           </div>
-        </section>
-      ))}
+        )}
+      </div>
+
+      {query ? (
+        <>
+          {groups.length === 0 && <p className="my-3 text-sm text-ink-2">Nothing on the list matches.</p>}
+          {byStep}
+        </>
+      ) : (
+        <div
+          ref={track}
+          onScroll={onSwipe}
+          className="-mx-1 flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          <div className="w-full shrink-0 snap-start snap-always" role="tabpanel" aria-label="Most used">
+            {counts === null ? (
+              <p className="my-6 text-center text-sm text-ink-3">Loading…</p>
+            ) : mostUsed.length === 0 ? (
+              <div className="my-8 flex flex-col items-center gap-4 text-center">
+                <p className="text-[15px] text-ink-2">Violations you use will show up here</p>
+                <Button variant="secondary" onClick={() => goTo("step")}>
+                  See all by step
+                </Button>
+              </div>
+            ) : (
+              <div className="mt-3 flex flex-col gap-2">{mostUsed.map((m) => item(m.raw, m.count))}</div>
+            )}
+          </div>
+          <div className="w-full shrink-0 snap-start snap-always" role="tabpanel" aria-label="By step">
+            {byStep}
+          </div>
+        </div>
+      )}
     </Sheet>
   );
 }
