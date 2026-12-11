@@ -50,6 +50,14 @@ function ViolationSheet({
   const [pane, setPane] = useState<Pane>("most");
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
   const track = useRef<HTMLDivElement>(null);
+  // Clearing a search brings the two panes back; put the one he was on back in view.
+  const searching = !!query;
+  useEffect(() => {
+    const el = track.current;
+    if (!searching && el && pane === "step") el.scrollLeft = el.clientWidth;
+    // Only when the search is cleared.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searching]);
 
   useEffect(() => {
     let live = true;
